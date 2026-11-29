@@ -1546,20 +1546,51 @@ QCoro::Task<QVariantMap> AnkiClient::fillNewNoteAsync(double sinceMs)
     if (o.active && !o.text.isEmpty() && !lineFlat.isEmpty() &&
         builderFlat != lineFlat)
     {
+        /* The sentence field = the longest field whose text is part of the
+         * line. Yomitan only takes the subtitle row that was hovered, so on
+         * a two-row subtitle it can be well under half the line (6 of 16
+         * characters on a real card); the headword field is also
+         * part of the line but shorter. A tie (sentence = headword) is left
+         * alone so the word field is never overwritten. */
+        auto plainOf = [&] (const QJsonValue &v) {
+            QString plain = v.toObject()["value"].toString();
+            plain.remove(TAGS);
+            plain.replace("&nbsp;", " ");
+            plain.remove(SPACE);
+            return plain;
+        };
+        qsizetype longest = 0;
+        int longestCount = 0;
         for (auto it = noteFields.constBegin(); it != noteFields.constEnd(); ++it)
         {
             if (fields.contains(it.key()))
             {
                 continue;
             }
+            const QString plain = plainOf(it.value());
+            if (plain.size() < 2 || !lineFlat.contains(plain))
+            {
+                continue;
+            }
+            if (plain.size() > longest)
+            {
+                longest = plain.size();
+                longestCount = 1;
+            }
+            else if (plain.size() == longest)
+            {
+                ++longestCount;
+            }
+        }
+        for (auto it = noteFields.constBegin(); it != noteFields.constEnd(); ++it)
+        {
+            if (fields.contains(it.key()) || longestCount != 1)
+            {
+                continue;
+            }
             const QString html = it.value().toObject()["value"].toString();
-            QString plain = html;
-            plain.remove(TAGS);
-            plain.replace("&nbsp;", " ");
-            plain.remove(SPACE);
-            /* Long enough to be the sentence, not the headword */
-            if (plain.size() < 2 || plain.size() * 2 < lineFlat.size() ||
-                !lineFlat.contains(plain))
+            const QString plain = plainOf(it.value());
+            if (plain.size() != longest || !lineFlat.contains(plain))
             {
                 continue;
             }
