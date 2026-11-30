@@ -103,20 +103,68 @@ function ours(el) {
     return el === textRoot || el === document.body || el === document.documentElement;
 }
 
+/* Rect of the subtitle block the cursor was last on (for the bridge below) */
+let lastBlockRect = null;
+
+/* Touchpad fix: while the popup is open, the space between the subtitle
+ * block and the popup (plus a margin) counts as the popup, so a slow cursor
+ * crossing the gap doesn't let Memento's 400 ms leave timer close it. */
+const BRIDGE_MARGIN = 30;
+
+function visiblePopupRect() {
+    for (const frame of popupFrames()) {
+        const style = getComputedStyle(frame);
+        if (style.visibility === 'hidden' || style.display === 'none') {
+            continue;
+        }
+        const rect = frame.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+            return rect;
+        }
+    }
+    return null;
+}
+
+function inBridge(x, y) {
+    if (!popupOpen) {
+        return false;
+    }
+    const p = visiblePopupRect();
+    if (!p) {
+        return false;
+    }
+    const b = lastBlockRect || p;
+    const left = Math.min(p.left, b.left) - BRIDGE_MARGIN;
+    const right = Math.max(p.right, b.right) + BRIDGE_MARGIN;
+    const top = Math.min(p.top, b.top) - BRIDGE_MARGIN;
+    const bottom = Math.max(p.bottom, b.bottom) + BRIDGE_MARGIN;
+    return x >= left && x <= right && y >= top && y <= bottom;
+}
+
 function updateState() {
     let interactive = false;
     let overText = false;
+    let bridged = false;
     if (cursor) {
         const el = document.elementFromPoint(cursor.x, cursor.y);
         if (el && !ours(el)) {
             interactive = true;
-            overText = !!el.closest && !!el.closest('.ov-block');
+            const block = el.closest ? el.closest('.ov-block') : null;
+            overText = !!block;
+            if (block) {
+                lastBlockRect = block.getBoundingClientRect();
+            }
+        } else if (inBridge(cursor.x, cursor.y)) {
+            interactive = true;
+            bridged = true;
         }
     }
-    const key = interactive + ',' + overText;
+    const key = interactive + ',' + overText + ',' + bridged;
     if (key !== lastState) {
         lastState = key;
-        bridge.log(`cursor: interactive=${interactive} overText=${overText}`);
+        bridge.log(`cursor: interactive=${interactive} overText=${overText}` +
+            (bridged ? ' (gap to popup)' : '') +
+            (cursor ? ` at ${Math.round(cursor.x)},${Math.round(cursor.y)}` : ''));
         bridge.state({ interactive, overText });
     }
 }

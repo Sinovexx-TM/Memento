@@ -142,6 +142,27 @@ function adoptOldYomitanSettings() {
     }
 }
 
+/* Resolves once Yomitan's background service worker runs (max 10 s) */
+async function waitForYomitanWorker() {
+    const start = Date.now();
+    while (Date.now() - start < 10000) {
+        try {
+            const running = session.defaultSession.serviceWorkers.getAllRunning();
+            if (Object.values(running).some(w => String(w.scope || w.scriptUrl || '').includes(YOMITAN_ID))) {
+                /* Give its script a moment to attach its message listener */
+                await new Promise(r => setTimeout(r, 500));
+                writeLog(`Yomitan background running after ${Date.now() - start} ms`);
+                return;
+            }
+        } catch (e) {
+            writeLog('Could not check the Yomitan worker: ' + e.message);
+            return;
+        }
+        await new Promise(r => setTimeout(r, 100));
+    }
+    writeLog('Yomitan background not seen running after 10 s; loading the page anyway');
+}
+
 async function loadYomitan() {
     const dir = yomitanDir();
     if (!fs.existsSync(path.join(dir, 'manifest.json'))) {
@@ -439,7 +460,23 @@ function createOverlay() {
     });
     overlay.setIgnoreMouseEvents(true, { forward: true });
     overlay.setAlwaysOnTop(true, 'screen-saver');
-    overlay.loadFile(path.join(__dirname, 'index.html'));
+    /* Yomitan's page script asks the background once whether it is ready;
+     * if the background isn't listening yet that fails and the page never
+     * scans (the later "ready" broadcast needs chrome.tabs, which Electron
+     * lacks). Slower machines lost this race, so: wait for the worker,
+     * and reload the page if the failure still shows up. */
+    let readyRetries = 0;
+    overlay.webContents.on('console-message', (details) => {
+        const msg = details && details.message !== undefined ? String(details.message) : '';
+        if (msg.includes('Receiving end does not exist') && readyRetries < 5) {
+            ++readyRetries;
+            writeLog(`Yomitan background wasn't ready for the overlay page: reload ${readyRetries}`);
+            setTimeout(() => { if (overlay) overlay.webContents.reload(); }, 1000);
+        }
+    });
+    waitForYomitanWorker().then(() => {
+        if (overlay) overlay.loadFile(path.join(__dirname, 'index.html'));
+    });
     overlay.webContents.on('input-event', (event, input) => {
         if (input.type === 'mouseDown' || input.type === 'mouseUp') {
             writeLog('Overlay got ' + input.type);
@@ -490,9 +527,34 @@ ipcMain.on('popup', (_event, open) => {
     if (open && !popupOpen) {
         raiseOverlay();
     }
+    const closed = popupOpen && !open;
     popupOpen = !!open;
     send({ type: 'popup', open: popupOpen });
+    if (closed) {
+        repaintOverlay();
+    }
 });
+
+/* Laptop fix (Intel graphics): after the popup closes, the transparent
+ * window could keep showing its last frame, so a closed popup stayed on
+ * screen and clicks on it fell through. Force a redraw, and nudge the
+ * window size by 1 px and back so Windows recomposites it. */
+function repaintOverlay() {
+    if (!overlay || !overlay.isVisible()) {
+        return;
+    }
+    overlay.webContents.invalidate();
+    const b = overlay.getBounds();
+    overlay.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height + 1 });
+    setTimeout(() => {
+        if (!overlay) {
+            return;
+        }
+        overlay.setBounds(b);
+        overlay.webContents.invalidate();
+        writeLog('Repainted overlay after popup closed');
+    }, 50);
+}
 
 app.whenReady().then(async () => {
     writeLog(`Overlay start, Electron ${process.versions.electron}, port ${port}`);
