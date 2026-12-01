@@ -92,6 +92,111 @@ app.on('web-contents-created', (_event, wc) => {
 
 process.on('uncaughtException', e => writeLog(`[main error] ${e && e.stack || e}`));
 
+/*
+ * Word highlighting (unknown / learning words underlined). The words come
+ * from a separate local helper (SinoSensei's highlight_server.py: SudachiPy +
+ * the user's word list), described by %LOCALAPPDATA%\memento\highlight.json:
+ *   {"enabled": true, "python": "...pythonw.exe", "script": "...py", "port": 8766}
+ * No file, or enabled false: no highlighting. The helper is started the
+ * first time it's needed and stopped when the overlay quits.
+ */
+const http = require('http');
+const { spawn } = require('child_process');
+
+let highlightConfig = null;
+let highlightChild = null;
+let highlightStarted = 0;
+let highlightFailed = false;
+
+function readHighlightConfig() {
+    const file = path.join(configRoot, 'highlight.json');
+    try {
+        const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (cfg.enabled === false) {
+            writeLog('Highlighting off (highlight.json enabled=false)');
+            return null;
+        }
+        cfg.port = Number(cfg.port) || 8766;
+        writeLog(`Highlighting via ${cfg.script} on port ${cfg.port}`);
+        return cfg;
+    } catch (e) {
+        writeLog('Highlighting off (no highlight.json)');
+        return null;
+    }
+}
+
+function postHighlight(texts) {
+    return new Promise((resolve, reject) => {
+        const body = Buffer.from(JSON.stringify({ texts }), 'utf8');
+        const req = http.request({
+            host: '127.0.0.1', port: highlightConfig.port, path: '/highlight', method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Content-Length': body.length },
+            timeout: 5000
+        }, res => {
+            let data = '';
+            res.setEncoding('utf8');
+            res.on('data', d => { data += d; });
+            res.on('end', () => {
+                try {
+                    resolve(JSON.parse(data).spans || null);
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+        req.on('timeout', () => req.destroy(new Error('timeout')));
+        req.on('error', reject);
+        req.end(body);
+    });
+}
+
+function startHighlightHelper() {
+    highlightStarted = Date.now();
+    if (!fs.existsSync(highlightConfig.python) || !fs.existsSync(highlightConfig.script)) {
+        writeLog('Highlight helper not found: ' + highlightConfig.python + ' / ' + highlightConfig.script);
+        return;
+    }
+    highlightChild = spawn(highlightConfig.python,
+        [highlightConfig.script, '--serve', '--port', String(highlightConfig.port)],
+        { cwd: path.dirname(highlightConfig.script), windowsHide: true, stdio: 'ignore' });
+    highlightChild.on('error', e => writeLog('Highlight helper failed to start: ' + e.message));
+    highlightChild.on('exit', code => {
+        writeLog(`Highlight helper exited (${code})`);
+        highlightChild = null;
+    });
+    writeLog('Started the highlight helper');
+}
+
+async function highlight(texts) {
+    if (!highlightConfig || highlightFailed) {
+        return null;
+    }
+    for (;;) {
+        try {
+            return await postHighlight(texts);
+        } catch (e) {
+            /* Not running yet: start it once, then wait up to 30 s for Sudachi to load */
+            if (!highlightStarted) {
+                startHighlightHelper();
+            }
+            if (!highlightChild || Date.now() - highlightStarted > 30000) {
+                writeLog('Highlighting unavailable: ' + e.message);
+                highlightFailed = true;
+                return null;
+            }
+            await new Promise(r => setTimeout(r, 500));
+        }
+    }
+}
+
+ipcMain.handle('highlight', (_event, texts) => highlight(Array.isArray(texts) ? texts.map(String) : []));
+
+app.on('will-quit', () => {
+    if (highlightChild) {
+        highlightChild.kill();
+    }
+});
+
 function yomitanDir() {
     const packaged = path.join(process.resourcesPath || '', 'yomitan');
     if (fs.existsSync(path.join(packaged, 'manifest.json'))) {
@@ -558,6 +663,7 @@ function repaintOverlay() {
 
 app.whenReady().then(async () => {
     writeLog(`Overlay start, Electron ${process.versions.electron}, port ${port}`);
+    highlightConfig = readHighlightConfig();
     /* Yomitan's background (service worker) console */
     try {
         session.defaultSession.serviceWorkers.on('console-message', (_e, d) => {

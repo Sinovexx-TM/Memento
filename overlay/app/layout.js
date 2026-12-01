@@ -113,6 +113,31 @@ function fontSizeFor(inlineSize, blockSize, advance, vertical) {
     return Math.max(4, Math.min(inlineSize / advance, max));
 }
 
+/**
+ * Word highlighting: which characters of a block get which mark.
+ * @param chars  The block's characters in reading order (strings; a
+ *               surrogate pair is one entry of length 2)
+ * @param spans  [[begin, end, status], ...] in UTF-16 offsets of chars.join('')
+ * @return       One status (or null) per character
+ */
+function charMarks(chars, spans) {
+    const marks = new Array(chars.length).fill(null);
+    const starts = [];
+    let pos = 0;
+    for (const ch of chars) {
+        starts.push(pos);
+        pos += ch.length;
+    }
+    for (const [begin, end, status] of spans || []) {
+        for (let k = 0; k < chars.length; ++k) {
+            if (starts[k] >= begin && starts[k] < end) {
+                marks[k] = status;
+            }
+        }
+    }
+    return marks;
+}
+
 if (typeof module !== 'undefined') {
-    module.exports = { splitChars, layoutBlock, fontSizeFor };
+    module.exports = { splitChars, layoutBlock, fontSizeFor, charMarks };
 }

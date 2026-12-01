@@ -95,8 +95,33 @@ function render(blocks) {
     }
     textRoot.replaceChildren(fragment);
     shownSignature = signature;
+    requestHighlight(layouts, signature);
     bridge.log(`text: ${layouts.length} block(s) "${layouts.map(l => l.lines.map(x => x.chars.map(c => c.ch).join('')).join('/')).join(' | ').slice(0, 80)}"`);
     updateState();
+}
+
+/* Word highlighting: each block's text (all its lines, so a word split over
+ * two subtitle rows is still one word) goes to the helper; the answer marks
+ * characters with hl-unknown / hl-learning (underlines, see index.html).
+ * An answer for text that is no longer shown is dropped. */
+function requestHighlight(layouts, signature) {
+    if (!bridge.highlight || layouts.length === 0) {
+        return;
+    }
+    const blockChars = layouts.map(l => l.lines.flatMap(line => line.chars.map(c => c.ch)));
+    bridge.highlight(blockChars.map(chars => chars.join(''))).then(result => {
+        if (!Array.isArray(result) || signature !== shownSignature) {
+            return;
+        }
+        blockChars.forEach((chars, b) => {
+            const marks = charMarks(chars, result[b]);
+            const spans = textRoot.children[b] ? textRoot.children[b].querySelectorAll('.ov-char') : [];
+            spans.forEach((span, k) => {
+                span.classList.toggle('hl-unknown', marks[k] === 'unknown');
+                span.classList.toggle('hl-learning', marks[k] === 'learning');
+            });
+        });
+    }).catch(e => bridge.log('highlight failed: ' + e));
 }
 
 function ours(el) {

@@ -1,7 +1,7 @@
 // Tests for overlay/app/layout.js: deno run --allow-read tools/overlay_test.js
 const src = Deno.readTextFileSync(new URL("../overlay/app/layout.js", import.meta.url));
-const { splitChars, layoutBlock, fontSizeFor } =
-    new Function(src + "\nreturn { splitChars, layoutBlock, fontSizeFor };")();
+const { splitChars, layoutBlock, fontSizeFor, charMarks } =
+    new Function(src + "\nreturn { splitChars, layoutBlock, fontSizeFor, charMarks };")();
 
 let failed = 0;
 function check(name, got, want) {
@@ -51,6 +51,13 @@ check("font full width", fontSizeFor(40, 50, 1, false), 40);
 check("font half width", fontSizeFor(20, 50, 0.5, false), 40);
 check("font capped", fontSizeFor(40, 20, 0.5, false), 26);
 check("font vertical", fontSizeFor(30, 30, 1, true), 30);
+
+// Highlight marks: offsets are UTF-16, a surrogate pair is one character
+check("marks plain", charMarks([..."今日は錬金術"], [[3, 6, "unknown"]]),
+      [null, null, null, "unknown", "unknown", "unknown"]);
+check("marks after surrogate", charMarks(["𠮟", "る", "錬", "金", "術", "は"], [[3, 6, "unknown"], [0, 2, "learning"]]),
+      ["learning", null, "unknown", "unknown", "unknown", null]);
+check("marks none", charMarks(["a"], null), [null]);
 
 if (failed > 0) {
     console.log(failed + " failed");
