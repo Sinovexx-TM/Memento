@@ -125,11 +125,11 @@ function readHighlightConfig() {
     }
 }
 
-function postHighlight(texts) {
+function postHelper(route, obj) {
     return new Promise((resolve, reject) => {
-        const body = Buffer.from(JSON.stringify({ texts }), 'utf8');
+        const body = Buffer.from(JSON.stringify(obj), 'utf8');
         const req = http.request({
-            host: '127.0.0.1', port: highlightConfig.port, path: '/highlight', method: 'POST',
+            host: '127.0.0.1', port: highlightConfig.port, path: route, method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Content-Length': body.length },
             timeout: 5000
         }, res => {
@@ -138,7 +138,7 @@ function postHighlight(texts) {
             res.on('data', d => { data += d; });
             res.on('end', () => {
                 try {
-                    resolve(JSON.parse(data).spans || null);
+                    resolve(JSON.parse(data));
                 } catch (e) {
                     reject(e);
                 }
@@ -173,7 +173,7 @@ async function highlight(texts) {
     }
     for (;;) {
         try {
-            return await postHighlight(texts);
+            return (await postHelper('/highlight', { texts })).spans || null;
         } catch (e) {
             /* Not running yet: start it once, then wait up to 30 s for Sudachi to load */
             if (!highlightStarted) {
@@ -190,6 +190,24 @@ async function highlight(texts) {
 }
 
 ipcMain.handle('highlight', (_event, texts) => highlight(Array.isArray(texts) ? texts.map(String) : []));
+
+/* Phase 3: right-click menu -> {key, word, list: 'known'|'ignore'|null, line} */
+ipcMain.handle('mark', async (_event, m) => {
+    if (!highlightConfig || highlightFailed || !m || !m.key) {
+        return false;
+    }
+    try {
+        const r = await postHelper('/mark', {
+            key: String(m.key), word: String(m.word || m.key),
+            list: m.list === 'known' || m.list === 'ignore' ? m.list : null, line: String(m.line || '')
+        });
+        writeLog(`Marked ${m.word} as ${m.list || 'unmarked'}`);
+        return !!r.ok;
+    } catch (e) {
+        writeLog('Mark failed: ' + e.message);
+        return false;
+    }
+});
 
 app.on('will-quit', () => {
     if (highlightChild) {

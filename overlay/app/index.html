@@ -53,6 +53,49 @@
     .ov-block.vertical .ov-char.hl-learning {
         box-shadow: inset calc(-1 * max(2px, 0.07em)) 0 0 rgba(255, 205, 40, 0.95);
     }
+    /* Phase 3: Known / Ignore menu (right-click a word) */
+    #hl-menu {
+        display: none;
+        position: absolute;
+        z-index: 2147483646;
+        pointer-events: auto;
+        padding: 6px 8px 8px;
+        background: #1e1e1e;
+        border: 1px solid #3a3a3a;
+        border-radius: 6px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+        color: #e6e6e6;
+        font: 14px Meiryo, "Yu Gothic", sans-serif;
+        white-space: nowrap;
+        user-select: none;
+        cursor: default;
+    }
+    .hl-menu-word {
+        font-size: 16px;
+        margin-bottom: 6px;
+    }
+    .hl-menu-row {
+        display: flex;
+        gap: 6px;
+    }
+    .hl-menu-button {
+        padding: 3px 10px;
+        border-radius: 4px;
+        background: #2d2d2d;
+        border: 1px solid #444;
+    }
+    .hl-menu-button:hover {
+        background: #3a3a3a;
+    }
+    .hl-act-known {
+        color: #7ed67e;
+    }
+    .hl-act-ignore {
+        color: #b0b0b0;
+    }
+    .hl-act-unmark {
+        color: #ff8a80;
+    }
     /* Yomitan selects the word it found: show that over Memento's text */
     .ov-block ::selection {
         background: rgba(90, 140, 255, 0.38);
@@ -73,6 +116,7 @@
 </head>
 <body>
 <div id="text-root"></div>
+<div id="hl-menu"></div>
 <script src="layout.js"></script>
 <script src="renderer.js"></script>
 </body>

@@ -1,7 +1,7 @@
 // Tests for overlay/app/layout.js: deno run --allow-read tools/overlay_test.js
 const src = Deno.readTextFileSync(new URL("../overlay/app/layout.js", import.meta.url));
-const { splitChars, layoutBlock, fontSizeFor, charMarks } =
-    new Function(src + "\nreturn { splitChars, layoutBlock, fontSizeFor, charMarks };")();
+const { splitChars, layoutBlock, fontSizeFor, charMarks, placeMenu } =
+    new Function(src + "\nreturn { splitChars, layoutBlock, fontSizeFor, charMarks, placeMenu };")();
 
 let failed = 0;
 function check(name, got, want) {
@@ -54,10 +54,28 @@ check("font vertical", fontSizeFor(30, 30, 1, true), 30);
 
 // Highlight marks: offsets are UTF-16, a surrogate pair is one character
 check("marks plain", charMarks([..."今日は錬金術"], [[3, 6, "unknown"]]),
-      [null, null, null, "unknown", "unknown", "unknown"]);
+      [-1, -1, -1, 0, 0, 0]);
 check("marks after surrogate", charMarks(["𠮟", "る", "錬", "金", "術", "は"], [[3, 6, "unknown"], [0, 2, "learning"]]),
-      ["learning", null, "unknown", "unknown", "unknown", null]);
-check("marks none", charMarks(["a"], null), [null]);
+      [1, -1, 0, 0, 0, -1]);
+check("marks none", charMarks(["a"], null), [-1]);
+
+// Known/Ignore menu (100 x 40) on a 1920 x 1080 overlay; word at 800-880, 950-1000
+const word = { left: 800, top: 950, right: 880, bottom: 1000 };
+check("menu left of popup, bottoms lined up",
+      placeMenu({ left: 800, top: 600, right: 1200, bottom: 940 }, word, 100, 40, 1920, 1080),
+      { left: 694, top: 900 });
+check("menu right of popup when no room on the left",
+      placeMenu({ left: 50, top: 600, right: 450, bottom: 940 }, { left: 50, top: 950, right: 120, bottom: 1000 },
+                100, 40, 1920, 1080),
+      { left: 456, top: 900 });
+check("popup below the word: tops lined up",
+      placeMenu({ left: 800, top: 110, right: 1200, bottom: 500 }, { left: 800, top: 50, right: 880, bottom: 100 },
+                100, 40, 1920, 1080),
+      { left: 694, top: 110 });
+check("no popup yet: above the word, left of it",
+      placeMenu(null, word, 100, 40, 1920, 1080), { left: 694, top: 904 });
+check("kept on screen", placeMenu({ left: 1500, top: 600, right: 1918, bottom: 940 },
+      { left: 1500, top: 950, right: 1560, bottom: 1000 }, 100, 40, 1600, 1080).left, 1394);
 
 if (failed > 0) {
     console.log(failed + " failed");

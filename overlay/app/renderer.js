@@ -93,8 +93,10 @@ function render(blocks) {
         }
         fragment.appendChild(div);
     }
+    closeMenu();
     textRoot.replaceChildren(fragment);
     shownSignature = signature;
+    shownLayouts = layouts;
     requestHighlight(layouts, signature);
     bridge.log(`text: ${layouts.length} block(s) "${layouts.map(l => l.lines.map(x => x.chars.map(c => c.ch).join('')).join('/')).join(' | ').slice(0, 80)}"`);
     updateState();
@@ -102,8 +104,11 @@ function render(blocks) {
 
 /* Word highlighting: each block's text (all its lines, so a word split over
  * two subtitle rows is still one word) goes to the helper; the answer marks
- * characters with hl-unknown / hl-learning (underlines, see index.html).
+ * characters with hl-unknown / hl-learning (underlines, see index.html) and
+ * keeps the word on each character (span.hlWord) for the right-click menu.
  * An answer for text that is no longer shown is dropped. */
+let shownLayouts = [];
+
 function requestHighlight(layouts, signature) {
     if (!bridge.highlight || layouts.length === 0) {
         return;
@@ -114,15 +119,191 @@ function requestHighlight(layouts, signature) {
             return;
         }
         blockChars.forEach((chars, b) => {
+            const words = (result[b] || []).map(([, , status, key, word], i) =>
+                ({ status, key, word, block: b, index: i, line: chars.join('') }));
             const marks = charMarks(chars, result[b]);
             const spans = textRoot.children[b] ? textRoot.children[b].querySelectorAll('.ov-char') : [];
             spans.forEach((span, k) => {
-                span.classList.toggle('hl-unknown', marks[k] === 'unknown');
-                span.classList.toggle('hl-learning', marks[k] === 'learning');
+                const w = marks[k] >= 0 ? words[marks[k]] : null;
+                span.hlWord = w;
+                span.classList.toggle('hl-unknown', !!w && w.status === 'unknown');
+                span.classList.toggle('hl-learning', !!w && w.status === 'learning');
             });
         });
     }).catch(e => bridge.log('highlight failed: ' + e));
 }
+
+/*
+ * Phase 3: right-click a red word (or a word marked earlier) -> a small menu
+ * with Known / Ignore (or Unmark). It sits to the left of Yomitan's popup,
+ * bottom edges lined up (placeMenu in layout.js), and never closes the popup:
+ * clicks on the menu are stopped before Yomitan's own listeners see them
+ * (Yomitan clears its popup on any left mousedown on the page). Closes on a
+ * second right-click, on a left click elsewhere, when the cursor stays away
+ * from word + menu + popup for 400 ms, or when the text changes.
+ */
+const menu = document.getElementById('hl-menu');
+let menuWord = null;            /* the hlWord the menu is for */
+let menuAwaySince = 0;
+const MENU_KEEP_MARGIN = 30;
+const MENU_AWAY_MS = 400;
+
+const MENU_ACTIONS = {
+    unknown: [['known', '✓ Known'], ['ignore', '⊘ Ignore']],
+    marked: [['unmark', 'Unmark (known)'], ['ignore', '⊘ Ignore']],
+    ignored: [['unmark', 'Unmark (ignored)'], ['known', '✓ Known']]
+};
+
+function menuWordSpans() {
+    if (!menuWord) {
+        return [];
+    }
+    const div = textRoot.children[menuWord.block];
+    return div ? [...div.querySelectorAll('.ov-char')].filter(s => s.hlWord &&
+        s.hlWord.index === menuWord.index && s.hlWord.key === menuWord.key) : [];
+}
+
+function unionRect(rects) {
+    if (rects.length === 0) {
+        return null;
+    }
+    return {
+        left: Math.min(...rects.map(r => r.left)),
+        top: Math.min(...rects.map(r => r.top)),
+        right: Math.max(...rects.map(r => r.right)),
+        bottom: Math.max(...rects.map(r => r.bottom))
+    };
+}
+
+function positionMenu() {
+    if (!menuWord) {
+        return;
+    }
+    const word = unionRect(menuWordSpans().map(s => s.getBoundingClientRect()));
+    if (!word) {
+        closeMenu();
+        return;
+    }
+    const pos = placeMenu(visiblePopupRect(), word, menu.offsetWidth, menu.offsetHeight,
+        window.innerWidth, window.innerHeight);
+    menu.style.left = Math.round(pos.left) + 'px';
+    menu.style.top = Math.round(pos.top) + 'px';
+}
+
+function openMenu(word) {
+    const actions = MENU_ACTIONS[word.status];
+    if (!actions) {
+        return;
+    }
+    menuWord = word;
+    menuAwaySince = 0;
+    const title = document.createElement('div');
+    title.className = 'hl-menu-word';
+    title.textContent = word.word;
+    const row = document.createElement('div');
+    row.className = 'hl-menu-row';
+    for (const [act, label] of actions) {
+        const button = document.createElement('div');
+        button.className = 'hl-menu-button hl-act-' + act;
+        button.dataset.act = act;
+        button.textContent = label;
+        row.appendChild(button);
+    }
+    menu.replaceChildren(title, row);
+    menu.style.display = 'block';
+    positionMenu();
+    bridge.log(`menu: ${word.word} (${word.status})`);
+    updateState();
+}
+
+function closeMenu() {
+    if (menuWord) {
+        menuWord = null;
+        menu.style.display = 'none';
+        menu.replaceChildren();
+        updateState();
+    }
+}
+
+function inMenuKeepZone(x, y) {
+    if (!menuWord) {
+        return false;
+    }
+    const rects = menuWordSpans().map(s => s.getBoundingClientRect());
+    rects.push(menu.getBoundingClientRect());
+    const p = visiblePopupRect();
+    if (p) {
+        rects.push(p);
+    }
+    const u = unionRect(rects);
+    return !!u && x >= u.left - MENU_KEEP_MARGIN && x <= u.right + MENU_KEEP_MARGIN &&
+        y >= u.top - MENU_KEEP_MARGIN && y <= u.bottom + MENU_KEEP_MARGIN;
+}
+
+async function doMenuAction(act) {
+    const word = menuWord;
+    closeMenu();
+    if (!word || !bridge.mark) {
+        return;
+    }
+    const list = act === 'unmark' ? null : act;
+    const ok = await bridge.mark({ key: word.key, word: word.word, list, line: word.line });
+    if (ok) {
+        requestHighlight(shownLayouts, shownSignature);
+    }
+}
+
+function inMenu(target) {
+    return !!(target && target.closest && target.closest('#hl-menu'));
+}
+
+/* Registered on window before Yomitan's content script (it loads at
+ * document_idle), so stopImmediatePropagation keeps menu clicks from it */
+const MENU_EVENTS = ['pointerover', 'pointerdown', 'pointermove', 'pointerup', 'pointerout',
+    'mousedown', 'mouseup', 'mousemove', 'click', 'auxclick', 'dblclick', 'contextmenu'];
+for (const type of MENU_EVENTS) {
+    window.addEventListener(type, e => {
+        if (type === 'contextmenu') {
+            e.preventDefault();
+            if (menuWord) {
+                closeMenu();
+            } else {
+                const ch = e.target && e.target.closest ? e.target.closest('.ov-char') : null;
+                if (ch && ch.hlWord) {
+                    openMenu(ch.hlWord);
+                }
+            }
+            if (inMenu(e.target)) {
+                e.stopImmediatePropagation();
+            }
+            return;
+        }
+        if (inMenu(e.target)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (type === 'click' && e.button === 0) {
+                const button = e.target.closest('[data-act]');
+                if (button) {
+                    doMenuAction(button.dataset.act);
+                }
+            }
+        } else if (type === 'mousedown' && e.button === 0 && menuWord) {
+            closeMenu();
+        }
+    }, true);
+}
+
+/* The popup can appear, move or resize after the menu opened */
+setInterval(() => {
+    if (!menuWord) {
+        return;
+    }
+    if (menuAwaySince && Date.now() - menuAwaySince > MENU_AWAY_MS) {
+        closeMenu();
+        return;
+    }
+    positionMenu();
+}, 120);
 
 function ours(el) {
     return el === textRoot || el === document.body || el === document.documentElement;
@@ -151,6 +332,9 @@ function visiblePopupRect() {
 }
 
 function inBridge(x, y) {
+    if (inMenuKeepZone(x, y)) {
+        return true;
+    }
     if (!popupOpen) {
         return false;
     }
@@ -182,6 +366,14 @@ function updateState() {
         } else if (inBridge(cursor.x, cursor.y)) {
             interactive = true;
             bridged = true;
+        }
+    }
+    if (menuWord) {
+        const near = !!cursor && inMenuKeepZone(cursor.x, cursor.y);
+        if (near) {
+            menuAwaySince = 0;
+        } else if (!menuAwaySince) {
+            menuAwaySince = Date.now();
         }
     }
     const key = interactive + ',' + overText + ',' + bridged;

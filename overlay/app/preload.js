@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('overlayBridge', {
     state: state => ipcRenderer.send('state', state),
     popup: open => ipcRenderer.send('popup', open),
     highlight: texts => ipcRenderer.invoke('highlight', texts),
+    mark: m => ipcRenderer.invoke('mark', m),
     loaded: () => ipcRenderer.send('loaded'),
     log: message => ipcRenderer.send('log', String(message))
 });

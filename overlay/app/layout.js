@@ -117,27 +117,58 @@ function fontSizeFor(inlineSize, blockSize, advance, vertical) {
  * Word highlighting: which characters of a block get which mark.
  * @param chars  The block's characters in reading order (strings; a
  *               surrogate pair is one entry of length 2)
- * @param spans  [[begin, end, status], ...] in UTF-16 offsets of chars.join('')
- * @return       One status (or null) per character
+ * @param spans  [[begin, end, status, key, word], ...] in UTF-16 offsets of chars.join('')
+ * @return       Per character the index into spans of its word, or -1
  */
 function charMarks(chars, spans) {
-    const marks = new Array(chars.length).fill(null);
+    const marks = new Array(chars.length).fill(-1);
     const starts = [];
     let pos = 0;
     for (const ch of chars) {
         starts.push(pos);
         pos += ch.length;
     }
-    for (const [begin, end, status] of spans || []) {
+    (spans || []).forEach(([begin, end], s) => {
         for (let k = 0; k < chars.length; ++k) {
             if (starts[k] >= begin && starts[k] < end) {
-                marks[k] = status;
+                marks[k] = s;
             }
         }
-    }
+    });
     return marks;
 }
 
+/**
+ * Where the Known/Ignore menu goes. Rects are {left, top, right, bottom}.
+ * With Yomitan's popup showing: to the left of the popup, its bottom edge on
+ * the popup's bottom edge (the popup sits above the word); on the popup's
+ * right when there's no room on the left. A popup below the word (no room
+ * above it) gets the menu's top edge on its top edge instead. No popup yet:
+ * just above the word, to the left of where the popup will start.
+ * @return {left, top}
+ */
+function placeMenu(popup, word, menuW, menuH, viewW, viewH, gap = 6) {
+    const edge = 4;
+    let left, top;
+    if (popup) {
+        const above = popup.top + popup.bottom <= word.top + word.bottom;
+        top = above ? popup.bottom - menuH : popup.top;
+        left = popup.left - gap - menuW;
+        if (left < edge) {
+            left = popup.right + gap;
+        }
+    } else {
+        top = word.top - gap - menuH;
+        left = word.left - gap - menuW;
+        if (left < edge) {
+            left = word.right + gap;
+        }
+    }
+    left = Math.max(edge, Math.min(left, viewW - menuW - edge));
+    top = Math.max(edge, Math.min(top, viewH - menuH - edge));
+    return { left, top };
+}
+
 if (typeof module !== 'undefined') {
-    module.exports = { splitChars, layoutBlock, fontSizeFor, charMarks };
+    module.exports = { splitChars, layoutBlock, fontSizeFor, charMarks, placeMenu };
 }
