@@ -519,6 +519,19 @@ function watchAnki() {
         }
         const note = pending.notes[pending.notes.length - 1];
         writeLog('Yomitan added a note');
+        /* Highlighting: the mined word counts as learning straight away */
+        if (highlightConfig && !highlightFailed) {
+            for (const n of pending.notes) {
+                postHelper('/mined', { model: n.modelName || '', fields: n.fields || {} }).then(r => {
+                    if (r && r.word) {
+                        writeLog(`Highlighting: ${r.word} is now learning`);
+                        if (overlay) {
+                            overlay.webContents.send('memento', { type: 'rehighlight' });
+                        }
+                    }
+                }).catch(e => writeLog('Mined word not sent: ' + e.message));
+            }
+        }
         send({
             type: 'noteAdded',
             time: pending.time,

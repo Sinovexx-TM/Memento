@@ -51,7 +51,73 @@ Item {
     onReadyChanged: {
         if (root.ready) {
             root.showFileName = String(WatchHistory.option("pause-file-name", false)) === "true";
+            root.updateCoverage();
         }
+    }
+
+    /*
+     * "88% known": share of the episode's words you know, from the word
+     * highlighting helper (SinoSensei's highlight_server.py, started by the
+     * Yomitan overlay on port 8766; no helper = no line). An external
+     * subtitle file is read whole when the episode loads, so it covers the
+     * whole episode; embedded subtitles only list the lines played so far.
+     */
+    property string coverageText: ""
+    property string coveragePath: ""
+    property int coverageRequest: 0
+
+    function subtitlesAreExternal() {
+        const tracks = root.player.state.subtitleTracks;
+        const sid = root.player.state.sid;
+        for (let i = 0; i < tracks.length; ++i) {
+            if (tracks[i].id === sid) {
+                return tracks[i].external;
+            }
+        }
+        return false;
+    }
+
+    function updateCoverage() {
+        const path = root.player.state.path || "";
+        if (path !== root.coveragePath) {
+            root.coverageText = "";
+            root.coveragePath = path;
+        }
+        const model = SubtitleLists.primary;
+        if (!model) {
+            return;
+        }
+        const lines = [];
+        for (let r = 0; r < model.rowCount(); ++r) {
+            const text = model.data(model.index(r, 0), SubtitleListModel.TextRole) ?? "";
+            if (text.trim().length > 0) {
+                lines.push(text);
+            }
+        }
+        if (lines.length === 0) {
+            return;
+        }
+        const whole = root.subtitlesAreExternal();
+        const request = ++root.coverageRequest;
+        const xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE || request !== root.coverageRequest ||
+                path !== root.coveragePath || xhr.status !== 200) {
+                return;
+            }
+            try {
+                const result = JSON.parse(xhr.responseText);
+                if (result.pct !== null && result.pct !== undefined) {
+                    root.coverageText = qsTr("%1% known").arg(result.pct) +
+                                        (whole ? "" : qsTr(" (so far)"));
+                }
+            } catch (e) {
+                /* no line then */
+            }
+        };
+        xhr.open("POST", "http://127.0.0.1:8766/coverage");
+        xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.send(JSON.stringify({ lines: lines }));
     }
 
     /* Space the text can use above the subtitles */
@@ -164,6 +230,14 @@ Item {
             font.bold: true
             font.pixelSize: Math.max(16, root.height * 0.045)
             wrapMode: Text.Wrap
+        }
+
+        Label {
+            width: panel.width
+            visible: text.length > 0
+            text: root.coverageText
+            color: "#cfcfcf"
+            font.pixelSize: Math.max(14, root.height * 0.032)
         }
 
         Label {

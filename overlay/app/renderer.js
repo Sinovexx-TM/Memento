@@ -431,6 +431,8 @@ bridge.onMemento(msg => {
     if (msg.type === 'text') {
         fontFamily = msg.font || '';
         render(msg.blocks);
+    } else if (msg.type === 'rehighlight') {
+        requestHighlight(shownLayouts, shownSignature);
     } else if (msg.type === 'debug') {
         document.body.classList.toggle('debug', !!msg.on);
     }
