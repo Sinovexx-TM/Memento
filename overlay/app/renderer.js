@@ -45,15 +45,10 @@ function placeLine(lineDiv, line) {
     lineDiv.style.marginBlockStart = line.marginBlock + 'px';
     lineDiv.style.blockSize = line.blockSize + 'px';
     lineDiv.style.lineHeight = line.blockSize + 'px';
-    /* Underline thickness: about a tenth of the row (3 px at least) */
-    lineDiv.style.setProperty('--t', Math.max(3, Math.round(line.blockSize * 0.1)) + 'px');
 }
 
 function placeChar(span, c, line, vertical) {
     span.style.marginInlineStart = c.marginInline + 'px';
-    /* The underline also covers the gap to the previous character of the
-     * same word (index.html, .hl-join::before) */
-    span.style.setProperty('--gap', Math.max(0, c.marginInline) + 'px');
     span.style.inlineSize = c.inlineSize + 'px';
     span.style.fontSize = fontSizeFor(
         c.inlineSize, line.blockSize, vertical ? 1 : advanceOf(c.ch), vertical) + 'px';
@@ -75,6 +70,7 @@ function render(blocks) {
                 line.chars.forEach((c, k) => placeChar(lineDiv.children[k], c, line, layout.vertical));
             });
         });
+        drawUnderlines();
         updateState();
         return;
     }
@@ -100,6 +96,7 @@ function render(blocks) {
     }
     closeMenu();
     textRoot.replaceChildren(fragment);
+    underlineLayer.replaceChildren();
     shownSignature = signature;
     shownLayouts = layouts;
     requestHighlight(layouts, signature);
@@ -133,14 +130,72 @@ function requestHighlight(layouts, signature) {
                 span.hlWord = w;
                 span.classList.toggle('hl-unknown', !!w && w.status === 'unknown');
                 span.classList.toggle('hl-learning', !!w && w.status === 'learning');
-                /* Offset in the block, so dashes line up across characters */
-                span.style.setProperty('--x', (layouts[b].vertical ? span.offsetTop : span.offsetLeft) + 'px');
-                /* Same word as the character before it, on the same row */
-                span.classList.toggle('hl-join', k > 0 && marks[k] >= 0 && marks[k] === marks[k - 1] &&
-                    spans[k - 1].parentNode === span.parentNode);
             });
         });
+        drawUnderlines();
     }).catch(e => bridge.log('highlight failed: ' + e));
+}
+
+/*
+ * The underlines, as in the concept art (design folder): ONE line per word
+ * and row, drawn as a CSS border on its own element in a layer above the
+ * text, so the dashes of a learning word are spaced evenly by the browser
+ * (per-character pieces never lined up). Solid red = unknown, dashed amber =
+ * learning, about a tenth of the row thick. Redrawn when the text moves.
+ */
+const underlineLayer = document.getElementById('hl-layer');
+
+function drawUnderlines() {
+    const fragment = document.createDocumentFragment();
+    for (const div of textRoot.children) {
+        const vertical = div.classList.contains('vertical');
+        for (const lineDiv of div.children) {
+            let run = null;
+            const flush = () => {
+                if (!run) {
+                    return;
+                }
+                const u = document.createElement('div');
+                u.className = 'hl-line ' + (run.status === 'unknown' ? 'hl-line-unknown' : 'hl-line-learning');
+                const rowSize = vertical ? run.right - run.left : run.bottom - run.top;
+                const t = Math.max(3, Math.round(rowSize * 0.1));
+                u.style.setProperty('--t', t + 'px');
+                if (vertical) {
+                    u.classList.add('vertical');
+                    u.style.left = (run.right - t) + 'px';
+                    u.style.top = run.top + 'px';
+                    u.style.height = (run.bottom - run.top) + 'px';
+                } else {
+                    u.style.left = run.left + 'px';
+                    u.style.top = (run.bottom - t) + 'px';
+                    u.style.width = (run.right - run.left) + 'px';
+                }
+                fragment.appendChild(u);
+                run = null;
+            };
+            for (const span of lineDiv.children) {
+                const w = span.hlWord;
+                const status = w && (w.status === 'unknown' || w.status === 'learning') ? w.status : null;
+                if (!status || !run || run.word !== w) {
+                    flush();
+                }
+                if (!status) {
+                    continue;
+                }
+                const r = span.getBoundingClientRect();
+                if (!run) {
+                    run = { word: w, status, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+                } else {
+                    run.left = Math.min(run.left, r.left);
+                    run.top = Math.min(run.top, r.top);
+                    run.right = Math.max(run.right, r.right);
+                    run.bottom = Math.max(run.bottom, r.bottom);
+                }
+            }
+            flush();
+        }
+    }
+    underlineLayer.replaceChildren(fragment);
 }
 
 /*

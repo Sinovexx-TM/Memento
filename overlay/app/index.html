@@ -39,52 +39,32 @@
         vertical-align: top;
         overflow: visible;
     }
-    /* Word highlighting, as in the concept art (design folder): unknown =
-     * solid red line, learning = dashed amber line, about a tenth of the
-     * text height thick (--t, set per row in renderer.js). Drawn by ::after
-     * under each character; .hl-join stretches it over the gap to the
-     * previous character of the same word (--gap), and --x (the character's
-     * offset in its block) keeps the dashes in step across characters.
-     * Vertical manga columns get the line on the right. */
-    .ov-char {
-        position: relative;
-    }
-    .ov-char.hl-join {
-        --gapj: var(--gap, 0px);
-    }
-    .ov-char.hl-unknown::after,
-    .ov-char.hl-learning::after {
-        content: '';
+    /* Word highlighting (concept art in the design folder): one line per
+     * word and row, drawn by renderer.js drawUnderlines() in #hl-layer.
+     * Unknown = solid red, learning = dashed amber; --t = thickness. */
+    #hl-layer {
         position: absolute;
-        left: calc(-1 * var(--gapj, 0px));
-        right: 0;
-        bottom: 0;
-        height: var(--t, 3px);
+        inset: 0;
         pointer-events: none;
     }
-    .ov-char.hl-unknown::after {
-        background: #E24B4A;
+    .hl-line {
+        position: absolute;
+        height: 0;
+        border-bottom: var(--t, 3px) solid #E24B4A;
+        pointer-events: none;
     }
-    .ov-char.hl-learning::after {
-        background: repeating-linear-gradient(90deg,
-            #EF9F27 0 calc(var(--t, 3px) * 3),
-            transparent calc(var(--t, 3px) * 3) calc(var(--t, 3px) * 5));
-        background-position: calc(var(--gapj, 0px) - var(--x, 0px)) 0;
+    .hl-line.hl-line-learning {
+        border-bottom-style: dashed;
+        border-bottom-color: #EF9F27;
     }
-    .ov-block.vertical .ov-char.hl-unknown::after,
-    .ov-block.vertical .ov-char.hl-learning::after {
-        left: auto;
-        right: 0;
-        top: calc(-1 * var(--gapj, 0px));
-        bottom: 0;
-        width: var(--t, 3px);
-        height: auto;
+    .hl-line.vertical {
+        width: 0;
+        border-bottom: none;
+        border-right: var(--t, 3px) solid #E24B4A;
     }
-    .ov-block.vertical .ov-char.hl-learning::after {
-        background: repeating-linear-gradient(180deg,
-            #EF9F27 0 calc(var(--t, 3px) * 3),
-            transparent calc(var(--t, 3px) * 3) calc(var(--t, 3px) * 5));
-        background-position: 0 calc(var(--gapj, 0px) - var(--x, 0px));
+    .hl-line.vertical.hl-line-learning {
+        border-right-style: dashed;
+        border-right-color: #EF9F27;
     }
     /* Phase 3: Known / Ignore menu (right-click a word) */
     #hl-menu {
@@ -149,6 +129,7 @@
 </head>
 <body>
 <div id="text-root"></div>
+<div id="hl-layer"></div>
 <div id="hl-menu"></div>
 <script src="layout.js"></script>
 <script src="renderer.js"></script>
