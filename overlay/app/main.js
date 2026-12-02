@@ -335,6 +335,12 @@ function applyWindow() {
         };
         if (b.x !== r.x || b.y !== r.y || b.width !== r.width || b.height !== r.height) {
             overlay.setBounds(r);
+            /* Diagnostics for the windowed-mode click bug: did Windows place
+             * the window where Memento asked (DPI rounding can differ)? */
+            const got = overlay.getBounds();
+            const scale = screen.getDisplayMatching(got).scaleFactor;
+            writeLog(`Window asked ${r.x},${r.y} ${r.width}x${r.height}, got ` +
+                `${got.x},${got.y} ${got.width}x${got.height}, scale ${scale}`);
         }
     }
     if (wantVisible && windowRect) {
@@ -615,7 +621,10 @@ function createOverlay() {
     });
     overlay.webContents.on('input-event', (event, input) => {
         if (input.type === 'mouseDown' || input.type === 'mouseUp') {
-            writeLog('Overlay got ' + input.type);
+            const p = screen.getCursorScreenPoint();
+            const b = overlay.getBounds();
+            writeLog(`Overlay got ${input.type} ${input.button || ''} at page ${input.x},${input.y}; ` +
+                `cursor ${p.x - b.x},${p.y - b.y} in window ${b.x},${b.y} ${b.width}x${b.height}`);
         }
     });
     overlay.webContents.on('did-finish-load', () => {

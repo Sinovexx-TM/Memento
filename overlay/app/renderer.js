@@ -45,10 +45,15 @@ function placeLine(lineDiv, line) {
     lineDiv.style.marginBlockStart = line.marginBlock + 'px';
     lineDiv.style.blockSize = line.blockSize + 'px';
     lineDiv.style.lineHeight = line.blockSize + 'px';
+    /* Underline thickness: about a tenth of the row (3 px at least) */
+    lineDiv.style.setProperty('--t', Math.max(3, Math.round(line.blockSize * 0.1)) + 'px');
 }
 
 function placeChar(span, c, line, vertical) {
     span.style.marginInlineStart = c.marginInline + 'px';
+    /* The underline also covers the gap to the previous character of the
+     * same word (index.html, .hl-join::before) */
+    span.style.setProperty('--gap', Math.max(0, c.marginInline) + 'px');
     span.style.inlineSize = c.inlineSize + 'px';
     span.style.fontSize = fontSizeFor(
         c.inlineSize, line.blockSize, vertical ? 1 : advanceOf(c.ch), vertical) + 'px';
@@ -128,6 +133,11 @@ function requestHighlight(layouts, signature) {
                 span.hlWord = w;
                 span.classList.toggle('hl-unknown', !!w && w.status === 'unknown');
                 span.classList.toggle('hl-learning', !!w && w.status === 'learning');
+                /* Offset in the block, so dashes line up across characters */
+                span.style.setProperty('--x', (layouts[b].vertical ? span.offsetTop : span.offsetLeft) + 'px');
+                /* Same word as the character before it, on the same row */
+                span.classList.toggle('hl-join', k > 0 && marks[k] >= 0 && marks[k] === marks[k - 1] &&
+                    spans[k - 1].parentNode === span.parentNode);
             });
         });
     }).catch(e => bridge.log('highlight failed: ' + e));
@@ -256,6 +266,20 @@ async function doMenuAction(act) {
 function inMenu(target) {
     return !!(target && target.closest && target.closest('#hl-menu'));
 }
+
+/* Diagnostics for clicks that don't reach the popup or the menu: what the
+ * page thinks was clicked, against where the popup and menu are */
+function rectText(r) {
+    return r ? `${Math.round(r.left)},${Math.round(r.top)}-${Math.round(r.right)},${Math.round(r.bottom)}` : 'none';
+}
+window.addEventListener('mousedown', e => {
+    const t = e.target;
+    const what = !t ? '?' : inMenu(t) ? 'menu' + (t.dataset && t.dataset.act ? ':' + t.dataset.act : '') :
+        t.closest && t.closest('.ov-char') ? 'text' : (t.tagName || '?').toLowerCase() + (t.id ? '#' + t.id : '');
+    bridge.log(`click ${e.button} at ${e.clientX},${e.clientY} on ${what}; popup ${rectText(visiblePopupRect())}` +
+        `; menu ${menuWord ? rectText(menu.getBoundingClientRect()) : 'closed'}` +
+        `; window ${window.innerWidth}x${window.innerHeight} dpr ${window.devicePixelRatio}`);
+}, true);
 
 /* Registered on window before Yomitan's content script (it loads at
  * document_idle), so stopImmediatePropagation keeps menu clicks from it */

@@ -63,6 +63,7 @@ Item {
      * whole episode; embedded subtitles only list the lines played so far.
      */
     property string coverageText: ""
+    property int coveragePct: 0
     property string coveragePath: ""
     property int coverageRequest: 0
 
@@ -108,6 +109,7 @@ Item {
             try {
                 const result = JSON.parse(xhr.responseText);
                 if (result.pct !== null && result.pct !== undefined) {
+                    root.coveragePct = result.pct;
                     root.coverageText = qsTr("%1% known").arg(result.pct) +
                                         (whole ? "" : qsTr(" (so far)"));
                 }
@@ -222,22 +224,43 @@ Item {
             ToolTip.text: root.fileName
         }
 
-        Label {
+        /* Episode, then the known % as a small pill on the same line
+         * (concept art in the design folder: green, amber, red) */
+        Row {
             width: panel.width
-            visible: text.length > 0
-            text: root.info.episode
-            color: "white"
-            font.bold: true
-            font.pixelSize: Math.max(16, root.height * 0.045)
-            wrapMode: Text.Wrap
-        }
+            spacing: Math.max(8, root.height * 0.012)
+            visible: episodeLabel.visible || coveragePill.visible
 
-        Label {
-            width: panel.width
-            visible: text.length > 0
-            text: root.coverageText
-            color: "#cfcfcf"
-            font.pixelSize: Math.max(14, root.height * 0.032)
+            Label {
+                id: episodeLabel
+                width: Math.min(implicitWidth,
+                                panel.width - (coveragePill.visible ? coveragePill.width + parent.spacing : 0))
+                visible: text.length > 0
+                text: root.info.episode
+                color: "white"
+                font.bold: true
+                font.pixelSize: Math.max(16, root.height * 0.045)
+                elide: Text.ElideRight
+            }
+
+            Rectangle {
+                id: coveragePill
+                visible: root.coverageText.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                width: coverageLabel.implicitWidth + coverageLabel.font.pixelSize * 1.2
+                height: coverageLabel.implicitHeight + coverageLabel.font.pixelSize * 0.2
+                radius: 4
+                color: root.coveragePct >= 85 ? "#3B6D11" :
+                       root.coveragePct >= 75 ? "#854F0B" : "#A32D2D"
+
+                Label {
+                    id: coverageLabel
+                    anchors.centerIn: parent
+                    text: root.coverageText
+                    color: "white"
+                    font.pixelSize: Math.max(13, root.height * 0.028)
+                }
+            }
         }
 
         Label {
