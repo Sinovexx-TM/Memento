@@ -111,8 +111,15 @@ function render(blocks) {
  * An answer for text that is no longer shown is dropped. */
 let shownLayouts = [];
 
+/* Anime only for now (user, 2026-12-02): Memento sends subtitles with the
+ * subtitle font's name and manga pages with an empty font, so no font = manga
+ * = no underlines and no Known/Ignore menu. */
+function highlightWanted() {
+    return fontFamily !== '' && !fontFamily.startsWith('hidden: ');
+}
+
 function requestHighlight(layouts, signature) {
-    if (!bridge.highlight || layouts.length === 0) {
+    if (!bridge.highlight || layouts.length === 0 || !highlightWanted()) {
         return;
     }
     const blockChars = layouts.map(l => l.lines.flatMap(line => line.chars.map(c => c.ch)));
