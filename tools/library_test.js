@@ -20,6 +20,10 @@ eq("search 2nd season", L.searchName("Himesama 2nd Season"), "Himesama 2nd Seaso
 eq("title vcb", L.seriesTitle("[VCB-Studio] Fullmetal Alchemist꞉ Brotherhood [Ma10p_1080p]"), "Fullmetal Alchemist꞉ Brotherhood");
 eq("title moozzi", L.seriesTitle("[Moozzi2] Hirogaru Sky! Precure BD-BOX [ x265-10Bit Ver. ] - TV + SP"), "Hirogaru Sky! Precure");
 eq("title nanako", L.seriesTitle("[NanakoRaws] Shin Samurai-den Yaiba (NTV 1920x1080 x265 AAC)"), "Shin Samurai-den Yaiba");
+eq("title dotted lain", L.seriesTitle("Serial.Experiments.Lain.S01.1998.BluRay.1080p.HEVC.10bit.FLAC.GOA"), "Serial Experiments Lain S01");
+eq("search dotted lain", L.searchName(L.seriesTitle("Serial.Experiments.Lain.S01.1998.BluRay.1080p.HEVC.10bit.FLAC.GOA")), "Serial Experiments Lain");
+eq("title dotted s02", L.seriesTitle("Show.Name.S02.1080p.WEB-DL.AAC2.0.H.264-Grp"), "Show Name S02");
+eq("title dr. stone untouched", L.seriesTitle("[Grp] Dr. Stone (BD)"), "Dr. Stone");
 eq("title reinforce", L.seriesTitle("[ReinForce] Fate／Kaleid Liner Prisma Illya (BDRip 1920x1080 x264 FLAC)"), "Fate／Kaleid Liner Prisma Illya");
 eq("extra drama", L.extraLabel("[VCB-Studio] Fullmetal Alchemist꞉ Brotherhood [Drama01][Ma10p_1080p][x265_flac]"), "Drama01");
 eq("extra ncop", L.extraLabel("[Group] Show - NCOP1 [1080p]"), "NCOP1");

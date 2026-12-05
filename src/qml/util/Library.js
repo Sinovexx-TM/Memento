@@ -25,6 +25,17 @@ function seriesTitle(folderName) {
     s = s.replace(/\b(?:BD|DVD)[ -]?BOX\b/gi, " ");
     s = s.replace(/\s+-\s+(?:TV(?:\s*\+\s*\w+)*|SP|Complete|Batch|BD|BDRip)\s*$/i, " ");
     s = s.replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+    /* Dotted release folder ("Serial.Experiments.Lain.S01.1998.BluRay.1080p...")
+     * -> "Serial Experiments Lain S01": dots are spaces (decimals like 2.0
+     * kept), cut at the year or the first release tag */
+    if (s.indexOf(" ") < 0 && s.indexOf(".") >= 0) {
+        s = s.replace(/\.(?!\d(?:\D|$))/g, " ");
+        var cut = s.match(/\s(?:(?:19|20)\d{2}|v\d|\d{3,4}p|\d{3,4}x\d{3,4}|BluRay|Blu-ray|BDRip|BD|DVD(?:Rip)?|WEB(?:-?DL|-?Rip)?|AMZN|NF|CR|DSNP|HDTV|x26[45]|H 26[45]|HEVC|AVC|Hi10P?|10bit|FLAC|AAC|Dual-Audio|JPN|REPACK|PROPER)(?=\s|-|$)/i);
+        if (cut && cut.index > 0) {
+            s = s.substring(0, cut.index);
+        }
+        s = s.trim();
+    }
     s = s.replace(/^[-\s]+|[-\s]+$/g, "");
     return s.length > 0 ? s : String(folderName);
 }
