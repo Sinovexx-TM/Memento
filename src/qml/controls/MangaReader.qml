@@ -20,6 +20,8 @@ Rectangle {
     property bool doublePage: WatchHistory.option("manga-double", false) === true ||
                               WatchHistory.option("manga-double", false) === "true"
     property bool showBoxes: false
+    /* Timer paused by hand: no reading time, page dwell or session end counted */
+    property bool paused: false
 
     /* Reading session and progress */
     property var session: null
@@ -108,6 +110,7 @@ Rectangle {
         };
         root.lastActivity = now;
         root.lastTick = now;
+        root.paused = false;
     }
 
     /* Returns the session if it was long enough to keep, else null */
@@ -193,7 +196,7 @@ Rectangle {
             const now = Date.now();
             const elapsed = now - root.lastTick;
             root.lastTick = now;
-            if (Qt.application.state !== Qt.ApplicationActive) {
+            if (Qt.application.state !== Qt.ApplicationActive || root.paused) {
                 return;
             }
             root.session.seconds = Manga.addActive(root.session.seconds, now, root.lastActivity, elapsed, root.idleMs);
@@ -359,6 +362,18 @@ Rectangle {
         } else {
             root.go(root.page - 1);
         }
+    }
+
+    function togglePause() {
+        root.paused = !root.paused;
+        if (!root.paused) {
+            root.activity();          /* resume counts from now */
+            root.lastTick = Date.now();
+        } else {
+            root.saveOpenSession();
+            root.saveProgress();
+        }
+        root.tick += 1;
     }
 
     function toggleDouble() {
@@ -653,6 +668,35 @@ Rectangle {
         font.pixelSize: 16
     }
 
+    /* While paused: a badge that stays on screen; click it to resume */
+    Rectangle {
+        z: 10
+        visible: root.paused
+        anchors {
+            top: parent.top
+            topMargin: 60
+            horizontalCenter: parent.horizontalCenter
+        }
+        width: pausedText.implicitWidth + 28
+        height: 30
+        radius: 15
+        color: "#e0854F0B"
+        border.color: "#EF9F27"
+        Text {
+            id: pausedText
+            anchors.centerIn: parent
+            text: qsTr("⏸ Timer paused · click to resume")
+            color: "#fff3e0"
+            font.pixelSize: 13
+            font.bold: true
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.togglePause()
+        }
+    }
+
     /* Top bar, shown while the cursor is near the top */
     Rectangle {
         id: topBar
@@ -708,7 +752,7 @@ Rectangle {
                         return "";
                     }
                     const r = Manga.rate(root.session.chars, root.session.seconds);
-                    return Manga.formatMinutes(root.session.seconds) + "  ·  " +
+                    return (root.paused ? qsTr("Paused") + "  ·  " : "") + Manga.formatMinutes(root.session.seconds) + "  ·  " +
                            root.session.chars.toLocaleString() + " " + qsTr("chars") + "  ·  " +
                            (r.length > 0 ? r : "—") + " " + qsTr("chars/hr");
                 }
@@ -719,6 +763,11 @@ Rectangle {
                 visible: root.zoom > 1
                 text: Math.round(root.zoom * 100) + "%  ·  " + qsTr("Fit")
                 onClicked: root.resetZoom()
+            }
+            ReaderButton {
+                visible: root.session !== null
+                text: root.paused ? qsTr("Resume timer") : qsTr("Pause timer")
+                onClicked: root.togglePause()
             }
             ReaderButton {
                 text: root.doublePage ? qsTr("Two pages") : qsTr("One page")
