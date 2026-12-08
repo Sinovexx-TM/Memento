@@ -757,13 +757,33 @@ QString MpvController::tempAudioClip(const MpvAudioClipArgs &args)
         {"sid", "no"},
         {"secondary-sid", "no"},
     };
+    /* Fork: fade like the user's GSM clips (5 ms in, 0.4 s out), after the
+     * optional loudnorm. The encoder's filters see playback timestamps: mpv
+     * rebases the file start to 0, decodes from a little before `start` and
+     * trims only after the filters. So the fades sit at the clip's absolute
+     * times; fading from 0 after asetpts=PTS-STARTPTS gave a silent clip.
+     * Checked against libmpv-2.dll (Memento's) on 2026-12-08. */
+    QByteArray audioFilter = "lavfi=[";
     if (args.normalize)
     {
-        QByteArray audioFilter;
-        audioFilter = "loudnorm=I=";
+        audioFilter += "loudnorm=I=";
         audioFilter += QByteArray::number(args.db, 'f', 1);
-        options.emplaceBack("af", std::move(audioFilter));
+        audioFilter += ',';
     }
+    const double fadeStart = qMax(0.0, args.start);
+    const double fadeOut = qMin(0.4, (args.end - fadeStart) / 2);
+    audioFilter += "afade=t=in:st=";
+    audioFilter += QByteArray::number(fadeStart, 'f', 3);
+    audioFilter += ":d=0.005";
+    if (fadeOut > 0)
+    {
+        audioFilter += ",afade=t=out:st=";
+        audioFilter += QByteArray::number(args.end - fadeOut, 'f', 3);
+        audioFilter += ":d=";
+        audioFilter += QByteArray::number(fadeOut, 'f', 3);
+    }
+    audioFilter += ']';
+    options.emplaceBack("af", std::move(audioFilter));
 
     return encodeFile(argString, options, args.extension);
 }
