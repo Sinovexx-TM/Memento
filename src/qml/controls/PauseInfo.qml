@@ -98,7 +98,6 @@ Item {
         if (lines.length === 0) {
             return;
         }
-        const whole = root.subtitlesAreExternal();
         const request = ++root.coverageRequest;
         const xhr = new XMLHttpRequest();
         xhr.onreadystatechange = function() {
@@ -110,8 +109,7 @@ Item {
                 const result = JSON.parse(xhr.responseText);
                 if (result.pct !== null && result.pct !== undefined) {
                     root.coveragePct = result.pct;
-                    root.coverageText = qsTr("%1% known").arg(result.pct) +
-                                        (whole ? "" : qsTr(" (so far)"));
+                    root.coverageText = qsTr("%1% known").arg(result.pct);
                 }
             } catch (e) {
                 /* no line then */
