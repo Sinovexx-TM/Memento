@@ -229,7 +229,9 @@ Item {
         Row {
             width: panel.width
             spacing: Math.max(8, root.height * 0.012)
-            visible: episodeLabel.visible || coveragePill.visible
+            /* From the texts, not the children's visible: a child of a
+             * hidden Row reads as hidden, so the Row could never come back */
+            visible: root.info.episode.length > 0 || root.coverageText.length > 0
 
             Label {
                 id: episodeLabel
@@ -243,22 +245,40 @@ Item {
                 elide: Text.ElideRight
             }
 
+            /* Round dark-glass pill with a coloured dot (green 85+,
+             * amber 75-84, red under 75) */
             Rectangle {
                 id: coveragePill
                 visible: root.coverageText.length > 0
                 anchors.verticalCenter: parent.verticalCenter
-                width: coverageLabel.implicitWidth + coverageLabel.font.pixelSize * 1.2
-                height: coverageLabel.implicitHeight + coverageLabel.font.pixelSize * 0.2
-                radius: 4
-                color: root.coveragePct >= 85 ? "#3B6D11" :
-                       root.coveragePct >= 75 ? "#854F0B" : "#A32D2D"
+                readonly property color tone: root.coveragePct >= 85 ? "#46d369" :
+                                              root.coveragePct >= 75 ? "#ef9f27" : "#e5383b"
+                width: pillRow.implicitWidth + coverageLabel.font.pixelSize * 1.4
+                height: coverageLabel.implicitHeight + coverageLabel.font.pixelSize * 0.35
+                radius: height / 2
+                color: Qt.rgba(0, 0, 0, 0.45)
+                border.width: 1
+                border.color: Qt.rgba(1, 1, 1, 0.18)
 
-                Label {
-                    id: coverageLabel
+                Row {
+                    id: pillRow
                     anchors.centerIn: parent
-                    text: root.coverageText
-                    color: "white"
-                    font.pixelSize: Math.max(13, root.height * 0.028)
+                    spacing: coverageLabel.font.pixelSize * 0.4
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: coverageLabel.font.pixelSize * 0.45
+                        height: width
+                        radius: width / 2
+                        color: coveragePill.tone
+                    }
+
+                    Label {
+                        id: coverageLabel
+                        text: root.coverageText
+                        color: "white"
+                        font.pixelSize: Math.max(13, root.height * 0.028)
+                    }
                 }
             }
         }
