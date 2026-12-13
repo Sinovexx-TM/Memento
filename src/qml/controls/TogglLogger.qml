@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Ripose.Memento
 
 import "../util/Mal.js" as Mal
+import "../util/Library.js" as Library
 
 /* Asks once per viewing whether to log the episode to Toggl and/or update
  * MyAnimeList when it ends.
@@ -14,6 +15,111 @@ Item {
     id: root
 
     required property var player
+
+    /* Set once a controller button is pressed: the prompt's buttons then
+     * show their pad letters (A = Log, B = Skip, X/Y = the switches) */
+    property bool padSeen: false
+
+    Connections {
+        target: Gamepad
+        function onButtonPressed(name) { root.padSeen = true; }
+    }
+
+    /* Red on/off switch for the prompt's rows */
+    component PromptSwitch: Switch {
+        id: sw
+        property string pad: ""
+        indicator: Rectangle {
+            implicitWidth: 34
+            implicitHeight: 19
+            x: sw.leftPadding
+            y: sw.topPadding + (sw.availableHeight - height) / 2
+            radius: height / 2
+            color: sw.checked ? "#e5383b" : "#3a3a40"
+            opacity: sw.enabled ? 1 : 0.4
+
+            Rectangle {
+                width: 15
+                height: 15
+                radius: 7.5
+                y: 2
+                x: sw.checked ? parent.width - width - 2 : 2
+                color: "white"
+                Behavior on x { NumberAnimation { duration: 120 } }
+            }
+        }
+        contentItem: Row {
+            leftPadding: sw.indicator.width + 10
+            spacing: 7
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, 460)
+                elide: Text.ElideRight
+                text: sw.text
+                color: sw.enabled ? "#dcdce0" : "#7a7a80"
+            }
+            PadBadge { pad: sw.pad }
+        }
+    }
+
+    /* Small round controller letter (Xbox colours) */
+    component PadBadge: Rectangle {
+        property string pad: ""
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        visible: root.padSeen && pad.length > 0
+        width: 17
+        height: 17
+        radius: 8.5
+        color: pad === "a" ? "#3aa142" : pad === "b" ? "#c8332f" : pad === "x" ? "#2f6fd1" : "#d3a21a"
+        Label {
+            anchors.centerIn: parent
+            text: parent.pad.toUpperCase()
+            color: "white"
+            font.pixelSize: 10
+            font.bold: true
+        }
+    }
+
+    /* Rounded prompt button; primary = white (the main action) */
+    component PromptButton: Button {
+        id: pb
+        property string pad: ""
+        property bool primary: false
+        leftPadding: 18
+        rightPadding: 18
+        topPadding: 8
+        bottomPadding: 8
+        background: Rectangle {
+            radius: 10
+            color: pb.primary ? (pb.hovered ? "#ffffff" : "#ececec") : (pb.hovered ? "#34343a" : "#2a2a30")
+            opacity: pb.enabled ? 1 : 0.4
+        }
+        contentItem: Row {
+            spacing: 7
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: pb.text
+                color: pb.primary ? "#111111" : "#dddddd"
+                font.bold: true
+            }
+            PadBadge { pad: pb.pad }
+        }
+    }
+
+    /* Grey underlined text button (Edit time, Change match) */
+    component LinkButton: Button {
+        id: lb
+        flat: true
+        padding: 4
+        background: null
+        contentItem: Label {
+            text: lb.text
+            color: lb.hovered ? "#dddddd" : "#9a9a9f"
+            font.underline: true
+            font.pixelSize: 12
+            opacity: lb.enabled ? 1 : 0.4
+        }
+    }
 
     /* Called after the prompt closes when it was opened by quitting */
     property bool quitAfterPrompt: false
@@ -520,6 +626,26 @@ Item {
             return text;
         }
 
+        /* The show's poster from the library (AniList), "" if none: the
+         * folder of the file or a parent (season folders), or the loose-file
+         * group the file belongs to */
+        function posterFor(path) {
+            const media = WatchHistory.media();
+            const p = String(path || "").replace(/\\/g, "/");
+            const file = p.substring(p.lastIndexOf("/") + 1);
+            let dir = p.substring(0, p.lastIndexOf("/"));
+            const loose = Library.looseShowName(file);
+            for (let i = 0; i < 4 && dir.length > 0; ++i) {
+                for (const k of [Library.key(dir), Library.key(dir + "/:loose:/" + loose)]) {
+                    if (media[k] && media[k].poster) {
+                        return media[k].poster;
+                    }
+                }
+                dir = dir.substring(0, dir.lastIndexOf("/"));
+            }
+            return "";
+        }
+
         function send() {
             prompt.togglError = "";
             prompt.malError = "";
@@ -580,6 +706,18 @@ Item {
         anchors.centerIn: parent
         modal: true
         closePolicy: Popup.NoAutoClose
+        padding: 18
+        topPadding: 18
+        bottomPadding: 16
+        /* Title drawn inside, next to the poster */
+        header: null
+        footer: null
+        background: Rectangle {
+            color: "#1b1b1f"
+            radius: 14
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.08)
+        }
         title: prompt.fromWaiting ?
                    qsTr("Finished %1 (%2)").arg(prompt.episode)
                        .arg(new Date(prompt.endMs).toLocaleString(Qt.locale(), "d MMM HH:mm")) :
@@ -642,115 +780,156 @@ Item {
             }
         }
 
-        ColumnLayout {
-            spacing: 10
+        RowLayout {
+            spacing: 16
 
-            /* Toggl row */
-            RowLayout {
-                visible: prompt.togglShown
+            Image {
+                id: promptPoster
+                Layout.alignment: Qt.AlignTop
+                Layout.preferredWidth: 84
+                Layout.preferredHeight: 126
+                visible: status === Image.Ready
+                source: prompt.opened ? prompt.posterFor(prompt.path) : ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+            }
+
+            ColumnLayout {
                 spacing: 8
 
-                CheckBox {
-                    id: togglCheck
-                    enabled: !prompt.sending
-                    text: qsTr("Toggl: log %1").arg(Utils.toTimeString(
-                        prompt.editing ? minutesBox.value * 60 : prompt.seconds))
-                }
-                SpinBox {
-                    id: minutesBox
-                    visible: prompt.editing
-                    from: 1
-                    to: 600
-                    editable: true
+                Label {
+                    text: prompt.fromWaiting ?
+                              qsTr("FINISHED · %1").arg(new Date(prompt.endMs).toLocaleString(Qt.locale(), "d MMM HH:mm")) :
+                              qsTr("FINISHED")
+                    color: "#9a9a9f"
+                    font.pixelSize: 11
+                    font.letterSpacing: 1
                 }
                 Label {
-                    visible: prompt.editing
-                    text: qsTr("min")
+                    Layout.maximumWidth: 560
+                    Layout.bottomMargin: 4
+                    text: prompt.episode
+                    color: "white"
+                    font.bold: true
+                    font.pixelSize: 17
+                    elide: Text.ElideRight
                 }
-                Button {
-                    visible: !prompt.editing
-                    enabled: !prompt.sending
-                    text: qsTr("Edit time")
-                    onClicked: {
-                        minutesBox.value = Math.max(1, Math.round(prompt.seconds / 60));
-                        prompt.editing = true;
+
+                /* Toggl row */
+                RowLayout {
+                    visible: prompt.togglShown
+                    spacing: 8
+
+                    PromptSwitch {
+                        id: togglCheck
+                        pad: "x"
+                        enabled: !prompt.sending
+                        text: qsTr("Toggl: log %1").arg(Utils.toTimeString(
+                            prompt.editing ? minutesBox.value * 60 : prompt.seconds))
+                    }
+                    SpinBox {
+                        id: minutesBox
+                        visible: prompt.editing
+                        from: 1
+                        to: 600
+                        editable: true
+                    }
+                    Label {
+                        visible: prompt.editing
+                        text: qsTr("min")
+                    }
+                    LinkButton {
+                        visible: !prompt.editing
+                        enabled: !prompt.sending
+                        text: qsTr("Edit time")
+                        onClicked: {
+                            minutesBox.value = Math.max(1, Math.round(prompt.seconds / 60));
+                            prompt.editing = true;
+                        }
                     }
                 }
-            }
 
-            /* MyAnimeList row */
-            RowLayout {
-                visible: prompt.malShown
-                spacing: 8
+                /* MyAnimeList row */
+                RowLayout {
+                    visible: prompt.malShown
+                    spacing: 8
 
-                CheckBox {
-                    id: malCheck
+                    PromptSwitch {
+                        id: malCheck
+                        pad: "y"
+                        Layout.maximumWidth: 520
+                        enabled: !prompt.sending && prompt.mal !== null && prompt.mal.plan !== null &&
+                                 prompt.mal.plan.change
+                        text: qsTr("MyAnimeList: %1").arg(prompt.malText())
+                    }
+                    LinkButton {
+                        enabled: !prompt.sending && prompt.mal !== null && prompt.mal.show.length > 0
+                        text: prompt.mal && prompt.mal.entry ? qsTr("Change match") : qsTr("Pick show")
+                        onClicked: malPicker.openFor(prompt.mal.key, prompt.mal.show, prompt.mal.season,
+                                                     prompt.malList, MalClient.matches()[prompt.mal.key])
+                    }
+                }
+
+                Label {
+                    visible: prompt.sending
+                    text: qsTr("Sending…")
+                }
+
+                Label {
+                    visible: prompt.togglError.length > 0
                     Layout.maximumWidth: 520
-                    enabled: !prompt.sending && prompt.mal !== null && prompt.mal.plan !== null &&
-                             prompt.mal.plan.change
-                    text: qsTr("MyAnimeList: %1").arg(prompt.malText())
-                }
-                Button {
-                    enabled: !prompt.sending && prompt.mal !== null && prompt.mal.show.length > 0
-                    text: prompt.mal && prompt.mal.entry ? qsTr("Change match") : qsTr("Pick show")
-                    onClicked: malPicker.openFor(prompt.mal.key, prompt.mal.show, prompt.mal.season,
-                                                 prompt.malList, MalClient.matches()[prompt.mal.key])
-                }
-            }
-
-            Label {
-                visible: prompt.sending
-                text: qsTr("Sending…")
-            }
-
-            Label {
-                visible: prompt.togglError.length > 0
-                Layout.maximumWidth: 520
-                wrapMode: Label.WordWrap
-                color: "#e06c6c"
-                text: qsTr("Toggl: %1").arg(prompt.togglError) + "\n" +
-                      qsTr("The entry is kept and will be sent with the next one.")
-            }
-
-            Label {
-                visible: prompt.malError.length > 0
-                Layout.maximumWidth: 520
-                wrapMode: Label.WordWrap
-                color: "#e06c6c"
-                text: qsTr("MyAnimeList: %1").arg(prompt.malError) + "\n" +
-                      qsTr("The update is kept and will be sent with the next one.")
-            }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                enabled: !prompt.sending
-
-                /* Normal state */
-                Button {
-                    visible: !prompt.failed
-                    text: qsTr("Log")
-                    highlighted: true
-                    enabled: (prompt.togglShown && togglCheck.checked) ||
-                             (prompt.malShown && malCheck.checked && malCheck.enabled)
-                    onClicked: prompt.send()
-                }
-                Button {
-                    visible: !prompt.failed
-                    text: qsTr("Skip")
-                    onClicked: prompt.finish()
+                    wrapMode: Label.WordWrap
+                    color: "#e06c6c"
+                    text: qsTr("Toggl: %1").arg(prompt.togglError) + "\n" +
+                          qsTr("The entry is kept and will be sent with the next one.")
                 }
 
-                /* After a failed call */
-                Button {
-                    visible: prompt.failed
-                    text: qsTr("Retry")
-                    highlighted: true
-                    onClicked: prompt.retry()
+                Label {
+                    visible: prompt.malError.length > 0
+                    Layout.maximumWidth: 520
+                    wrapMode: Label.WordWrap
+                    color: "#e06c6c"
+                    text: qsTr("MyAnimeList: %1").arg(prompt.malError) + "\n" +
+                          qsTr("The update is kept and will be sent with the next one.")
                 }
-                Button {
-                    visible: prompt.failed
-                    text: qsTr("Later")
-                    onClicked: prompt.finish()
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    Layout.topMargin: 4
+                    enabled: !prompt.sending
+                    spacing: 8
+
+                    /* Normal state */
+                    PromptButton {
+                        visible: !prompt.failed
+                        text: qsTr("Log")
+                        primary: true
+                        pad: "a"
+                        enabled: (prompt.togglShown && togglCheck.checked) ||
+                                 (prompt.malShown && malCheck.checked && malCheck.enabled)
+                        onClicked: prompt.send()
+                    }
+                    PromptButton {
+                        visible: !prompt.failed
+                        text: qsTr("Skip")
+                        pad: "b"
+                        onClicked: prompt.finish()
+                    }
+
+                    /* After a failed call */
+                    PromptButton {
+                        visible: prompt.failed
+                        text: qsTr("Retry")
+                        primary: true
+                        pad: "a"
+                        onClicked: prompt.retry()
+                    }
+                    PromptButton {
+                        visible: prompt.failed
+                        text: qsTr("Later")
+                        pad: "b"
+                        onClicked: prompt.finish()
+                    }
                 }
             }
         }
