@@ -341,11 +341,24 @@ Dialog {
                         return;
                     }
                     root.deleting = false;
+                    root.forgetMined(root.headword());
                     AnkiClient.clearCardBuilderOverride();
                     root.close();
                 });
             });
         });
+    }
+
+    /* The highlight helper marked the word learning when Yomitan added the
+     * card: take that back (no helper running = nothing to do) */
+    function forgetMined(word) {
+        if (!word) {
+            return;
+        }
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "http://127.0.0.1:8766/unmined");
+        xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.send(JSON.stringify({ word: word }));
     }
 
     function setStart(time) {
