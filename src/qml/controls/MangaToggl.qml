@@ -83,14 +83,62 @@ Dialog {
     modal: true
     closePolicy: Popup.NoAutoClose
     title: qsTr("Log manga reading to Toggl?")
+    /* Same look as the anime log prompt: dark card, red accent, white Log */
+    padding: 20
+    topPadding: 18
+    header: null
+    footer: null
+    leftInset: 0
+    topInset: 0
+    rightInset: 0
+    bottomInset: 0
+    palette.accent: "#e50914"
+    palette.highlight: "#e50914"
+    background: Rectangle {
+        color: "#1b1b1f"
+        radius: 14
+        border.width: 1
+        border.color: Qt.rgba(1, 1, 1, 0.08)
+    }
+    Overlay.modal: Rectangle {
+        color: "#99000000"
+    }
+
+    component PromptButton: Button {
+        id: pb
+        property bool primary: false
+        leftPadding: 18
+        rightPadding: 18
+        topPadding: 8
+        bottomPadding: 8
+        background: Rectangle {
+            radius: 10
+            color: pb.primary ? (pb.hovered ? "#ffffff" : "#ececec") : (pb.hovered ? "#34343a" : "#2a2a30")
+            opacity: pb.enabled ? 1 : 0.4
+        }
+        contentItem: Label {
+            text: pb.text
+            color: pb.primary ? "#111111" : "#dddddd"
+            font.bold: true
+            horizontalAlignment: Text.AlignHCenter
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 10
 
         Label {
+            text: root.title
+            color: "white"
+            font.pixelSize: 18
+            font.bold: true
+        }
+
+        Label {
             Layout.fillWidth: true
             wrapMode: Label.WordWrap
+            color: "#b8b8bd"
             text: root.session ?
                 Manga.describe(root.template, root.session.series, root.session.volume) + "\n" +
                 qsTr("%1 pages · %2 chars · %3 (%4)")
@@ -118,17 +166,11 @@ Dialog {
         }
         RowLayout {
             Layout.alignment: Qt.AlignRight
-            Button {
-                text: root.sent ? qsTr("Later") : qsTr("Skip")
-                enabled: !TogglClient.busy
-                onClicked: {
-                    root.close();
-                    root.next();
-                }
-            }
-            Button {
+            Layout.topMargin: 4
+            spacing: 8
+            PromptButton {
                 text: root.error.length > 0 ? qsTr("Retry") : qsTr("Log")
-                highlighted: true
+                primary: true
                 enabled: !TogglClient.busy
                 onClicked: {
                     root.error = "";
@@ -142,6 +184,14 @@ Dialog {
                         Manga.describe(root.template, root.session.series, root.session.volume),
                         root.project,
                         root.session.end);
+                }
+            }
+            PromptButton {
+                text: root.sent ? qsTr("Later") : qsTr("Skip")
+                enabled: !TogglClient.busy
+                onClicked: {
+                    root.close();
+                    root.next();
                 }
             }
         }

@@ -22,6 +22,12 @@ Rectangle {
     property bool showBoxes: false
     /* Timer paused by hand: no reading time, page dwell or session end counted */
     property bool paused: false
+    /* Known % of the whole volume (word highlighting helper), or undefined */
+    property var knownPct: undefined
+    /* Last page shown when the timer was paused: coming back up to it
+     * keeps it paused, going past it starts it again */
+    property int pauseMark: -1
+    property int knownRequest: 0
 
     /* Reading session and progress */
     property var session: null
@@ -90,6 +96,53 @@ Rectangle {
         root.player.watchTracker.leave();
         root.startSession();
         root.pageChanged_();
+        root.requestKnown();
+    }
+
+    /* Known % of the volume: every text block, sent once to the helper */
+    function requestKnown() {
+        root.knownPct = undefined;
+        const request = ++root.knownRequest;
+        const lines = [];
+        for (const page of root.pages) {
+            for (const block of page.blocks || []) {
+                const text = Manga.blockText(block);
+                if (text.trim().length > 0) {
+                    lines.push(text);
+                }
+            }
+        }
+        if (lines.length === 0) {
+            return;
+        }
+        const xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE || request !== root.knownRequest || xhr.status !== 200) {
+                return;
+            }
+            try {
+                const result = JSON.parse(xhr.responseText);
+                if (result.pct !== null && result.pct !== undefined) {
+                    root.knownPct = result.pct;
+                }
+            } catch (e) {
+                /* no number then */
+            }
+        };
+        xhr.open("POST", "http://127.0.0.1:8766/coverage");
+        xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.send(JSON.stringify({ lines: lines }));
+    }
+
+    /* The furthest page counted as read in this volume, or -1 */
+    function furthestRead() {
+        let furthest = -1;
+        for (const key in root.readSet) {
+            if (root.readSet[key]) {
+                furthest = Math.max(furthest, Number(key));
+            }
+        }
+        return furthest;
     }
 
     function close() {
@@ -111,6 +164,7 @@ Rectangle {
         root.lastActivity = now;
         root.lastTick = now;
         root.paused = false;
+        root.pauseMark = -1;
     }
 
     /* Returns the session if it was long enough to keep, else null */
@@ -263,9 +317,17 @@ Rectangle {
         if (target === root.page) {
             return;
         }
+        /* Paused timer: turning on to a page beyond the furthest one read
+         * starts it again; going back over read pages leaves it paused */
+        const resume = root.paused && target > root.page &&
+                       target > Math.max(root.furthestRead(), root.pauseMark);
         root.page = target;
         root.activity();
         root.pageChanged_();
+        if (resume) {
+            root.togglePause();
+            resumeNote.show();
+        }
         /* Keep the zoom level, start the new page at its top-right corner */
         if (root.zoom > 1) {
             root.alignPending = true;
@@ -366,6 +428,7 @@ Rectangle {
 
     function togglePause() {
         root.paused = !root.paused;
+        root.pauseMark = root.paused ? Math.max(root.page, ...root.shownPages) : -1;
         if (!root.paused) {
             root.activity();          /* resume counts from now */
             root.lastTick = Date.now();
@@ -674,21 +737,32 @@ Rectangle {
         visible: root.paused
         anchors {
             top: parent.top
-            topMargin: 60
+            topMargin: 64
             horizontalCenter: parent.horizontalCenter
         }
-        width: pausedText.implicitWidth + 28
-        height: 30
-        radius: 15
-        color: "#e0854F0B"
-        border.color: "#EF9F27"
-        Text {
-            id: pausedText
+        width: pausedRow.implicitWidth + 30
+        height: 32
+        radius: 16
+        color: "#e6161618"
+        border.color: "#80ef9f27"
+        Row {
+            id: pausedRow
             anchors.centerIn: parent
-            text: qsTr("⏸ Timer paused · click to resume")
-            color: "#fff3e0"
-            font.pixelSize: 13
-            font.bold: true
+            spacing: 8
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 8
+                height: 8
+                radius: 4
+                color: "#ef9f27"
+            }
+            Text {
+                id: pausedText
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Timer paused · click to resume, or turn to a new page")
+                color: "#f2f2f2"
+                font.pixelSize: 13
+            }
         }
         MouseArea {
             anchors.fill: parent
@@ -697,7 +771,56 @@ Rectangle {
         }
     }
 
-    /* Top bar, shown while the cursor is near the top */
+    /* "Timer resumed": a short note when a new page starts the timer again */
+    Rectangle {
+        id: resumeNote
+        z: 10
+        anchors {
+            top: parent.top
+            topMargin: 64
+            horizontalCenter: parent.horizontalCenter
+        }
+        width: resumeRow.implicitWidth + 30
+        height: 32
+        radius: 16
+        color: "#e6161618"
+        border.color: "#8046d369"
+        opacity: 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+
+        function show() {
+            resumeNote.opacity = 1;
+            resumeTimer.restart();
+        }
+
+        Timer {
+            id: resumeTimer
+            interval: 2000
+            onTriggered: resumeNote.opacity = 0
+        }
+        Row {
+            id: resumeRow
+            anchors.centerIn: parent
+            spacing: 8
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 8
+                height: 8
+                radius: 4
+                color: "#46d369"
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Timer resumed")
+                color: "#f2f2f2"
+                font.pixelSize: 13
+            }
+        }
+    }
+
+    /* Top bar, shown while the cursor is near the top: a dark fade like
+     * the video player's, numbers as small chips */
     Rectangle {
         id: topBar
         anchors {
@@ -705,26 +828,39 @@ Rectangle {
             right: parent.right
             top: parent.top
         }
-        height: 52
-        color: "#d0141414"
+        height: 96
+        /* Dark enough behind the bar on a white page, fading out below */
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#f2000000" }
+            GradientStop { position: 0.55; color: "#b3000000" }
+            GradientStop { position: 1.0; color: "#00000000" }
+        }
         opacity: topHover.hovered || root.pages.length === 0 ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
 
         HoverHandler {
             id: topHover
         }
-        /* Clicks on the bar don't reach the page */
+        /* Clicks on the bar don't reach the page (the fade below does) */
         MouseArea {
-            anchors.fill: parent
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+            }
+            height: 58
             enabled: topBar.opacity > 0
         }
 
         RowLayout {
             anchors {
-                fill: parent
+                left: parent.left
+                right: parent.right
+                top: parent.top
                 leftMargin: 16
                 rightMargin: 16
             }
+            height: 58
             spacing: 10
 
             BackArrow {
@@ -740,13 +876,12 @@ Rectangle {
                 font.bold: true
                 elide: Text.ElideRight
             }
-            Text {
-                text: root.pages.length > 0 ?
-                          qsTr("Page %1 / %2").arg(root.shownPages.map(p => p + 1).join("–")).arg(root.pages.length) : ""
-                color: "#a3a3a3"
-                font.pixelSize: 13
+            ReaderChip {
+                visible: root.pages.length > 0
+                text: qsTr("p. %1 / %2").arg(root.shownPages.map(p => p + 1).join("–")).arg(root.pages.length)
             }
-            Text {
+            ReaderChip {
+                visible: root.session !== null
                 text: {
                     if (root.tick < 0 || !root.session) {
                         return "";
@@ -756,8 +891,12 @@ Rectangle {
                            root.session.chars.toLocaleString() + " " + qsTr("chars") + "  ·  " +
                            (r.length > 0 ? r : "—") + " " + qsTr("chars/hr");
                 }
-                color: "#a3a3a3"
-                font.pixelSize: 13
+            }
+            ReaderChip {
+                visible: root.knownPct !== undefined
+                dot: root.knownPct === undefined ? "transparent" :
+                     root.knownPct >= 85 ? "#46d369" : root.knownPct >= 75 ? "#ef9f27" : "#e5383b"
+                text: root.knownPct !== undefined ? qsTr("%1% known").arg(root.knownPct) : ""
             }
             ReaderButton {
                 visible: root.zoom > 1
@@ -780,36 +919,139 @@ Rectangle {
         }
     }
 
-    /* Page slider at the bottom while hovered */
-    Item {
+    /* Page slider at the bottom while hovered (right to left, like the pages) */
+    Rectangle {
         anchors {
             left: parent.left
             right: parent.right
             bottom: parent.bottom
         }
-        height: 44
+        height: 84
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#00000000" }
+            GradientStop { position: 0.4; color: "#b3000000" }
+            GradientStop { position: 1.0; color: "#f2000000" }
+        }
         opacity: bottomHover.hovered ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 150 } }
 
         HoverHandler {
             id: bottomHover
         }
+        /* Clicks on the slider strip don't reach the page */
         MouseArea {
-            anchors.fill: parent
+            anchors {
+                left: parent.left
+                right: parent.right
+                bottom: parent.bottom
+            }
+            height: 56
             enabled: bottomHover.hovered
         }
 
         Slider {
+            id: pageSlider
             anchors {
-                fill: parent
+                left: parent.left
+                right: parent.right
+                top: parent.top
                 leftMargin: 24
                 rightMargin: 24
+                topMargin: 34
             }
+            height: 28
             from: Math.max(0, root.pages.length - 1)
             to: 0                     /* right to left */
             stepSize: 1
             value: root.page
             onMoved: root.go(Math.round(value))
+
+            background: Rectangle {
+                x: pageSlider.leftPadding
+                y: pageSlider.topPadding + pageSlider.availableHeight / 2 - height / 2
+                width: pageSlider.availableWidth
+                height: 4
+                radius: 2
+                color: "#4dffffff"
+                /* Read part: from the right edge (page 1) to the handle */
+                Rectangle {
+                    x: pageSlider.visualPosition * parent.width
+                    width: parent.width - x
+                    height: parent.height
+                    radius: 2
+                    color: "#e5383b"
+                }
+            }
+            handle: Rectangle {
+                x: pageSlider.leftPadding + pageSlider.visualPosition * (pageSlider.availableWidth - width)
+                y: pageSlider.topPadding + pageSlider.availableHeight / 2 - height / 2
+                width: pageSlider.pressed ? 16 : 14
+                height: width
+                radius: width / 2
+                color: "white"
+            }
+        }
+        Text {
+            anchors {
+                left: parent.left
+                bottom: parent.bottom
+                leftMargin: 24
+                bottomMargin: 6
+            }
+            text: root.pages.length
+            color: "#bbbbbb"
+            font.pixelSize: 11
+        }
+        Text {
+            anchors {
+                horizontalCenter: parent.horizontalCenter
+                bottom: parent.bottom
+                bottomMargin: 6
+            }
+            text: root.pages.length > 0 ? qsTr("page %1 of %2  ·  right to left").arg(root.page + 1).arg(root.pages.length) : ""
+            color: "#bbbbbb"
+            font.pixelSize: 11
+        }
+        Text {
+            anchors {
+                right: parent.right
+                bottom: parent.bottom
+                rightMargin: 24
+                bottomMargin: 6
+            }
+            text: "1"
+            color: "#bbbbbb"
+            font.pixelSize: 11
+        }
+    }
+
+    /* Small number chip in the top bar, optional coloured dot */
+    component ReaderChip: Rectangle {
+        id: chip
+        property string text: ""
+        property color dot: "transparent"
+        implicitWidth: chipRow.implicitWidth + 18
+        implicitHeight: 26
+        radius: 13
+        color: "#e01c1c20"
+        Row {
+            id: chipRow
+            anchors.centerIn: parent
+            spacing: 6
+            Rectangle {
+                visible: chip.dot.a > 0
+                anchors.verticalCenter: parent.verticalCenter
+                width: 8
+                height: 8
+                radius: 4
+                color: chip.dot
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: chip.text
+                color: "#e6e6e6"
+                font.pixelSize: 12
+            }
         }
     }
 
@@ -818,9 +1060,9 @@ Rectangle {
         property string text: ""
         signal clicked()
         implicitWidth: label.implicitWidth + 24
-        implicitHeight: 32
-        radius: 4
-        color: area.containsMouse ? "#4d4d4d" : "#2e2e2e"
+        implicitHeight: 30
+        radius: 8
+        color: area.containsMouse ? "#f03a3a40" : "#e01c1c20"
         Text {
             id: label
             anchors.centerIn: parent
