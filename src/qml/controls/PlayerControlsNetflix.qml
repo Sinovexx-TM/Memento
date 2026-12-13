@@ -231,9 +231,9 @@ Item {
             color: "white"
             elide: Text.ElideRight
             font.bold: true
-            font.pixelSize: 15
+            font.pixelSize: 19
             text: root.info.title.replace(/&/g, "&amp;").replace(/</g, "&lt;") +
-                  (root.shortEpisode.length > 0 ? "<font color=\"#9a9a9a\" size=\"2\">&nbsp;&nbsp;" + root.shortEpisode.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</font>" : "")
+                  (root.shortEpisode.length > 0 ? "<font color=\"#9a9a9a\" size=\"3\">&nbsp;&nbsp;" + root.shortEpisode.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</font>" : "")
             textFormat: Text.StyledText
         }
         Item {
@@ -241,27 +241,69 @@ Item {
             visible: !(MementoSettings.searchEpisodeInfo && root.info.title.length > 0)
         }
 
-        /* Mining tools */
-        IconButton {
-            iconName: "fast-rewind"
-            ToolTip.text: qsTr("Previous subtitle line")
-            onClicked: root.player.jumpLine(-1)
-        }
-        IconButton {
-            iconName: "fast-forward"
-            ToolTip.text: qsTr("Next subtitle line")
-            onClicked: root.player.jumpLine(1)
-        }
-        IconButton {
-            iconName: "list"
-            ToolTip.text: qsTr("Subtitle list")
-            onClicked: MementoSettings.windowSubtitleList = !MementoSettings.windowSubtitleList
-        }
-        IconButton {
-            visible: Features.ocr && MementoSettings.ocrEnabled
-            iconName: "eye"
-            ToolTip.text: qsTr("OCR")
-            onClicked: root.player.startOcrMode()
+        /* Mining tools: one labelled "Lines" group, so previous/next line
+         * don't read as rewind/fast-forward next to the 10 s buttons */
+        Rectangle {
+            Layout.preferredHeight: 40
+            Layout.preferredWidth: linesRow.implicitWidth + 16
+            radius: 10
+            color: Qt.rgba(1, 1, 1, 0.08)
+
+            RowLayout {
+                id: linesRow
+                anchors.centerIn: parent
+                spacing: 0
+
+                Label {
+                    Layout.leftMargin: 4
+                    Layout.rightMargin: 4
+                    text: qsTr("LINES")
+                    color: "#aaaaaa"
+                    font.pixelSize: 10
+                    font.letterSpacing: 1
+                }
+                ToolButton {
+                    focusPolicy: Qt.NoFocus
+                    padding: 2
+                    implicitWidth: 34
+                    text: "‹"
+                    font.pixelSize: 32
+                    font.bold: true
+                    opacity: hovered ? 1.0 : 0.85
+                    background: Item {}
+                    ToolTip.text: qsTr("Previous subtitle line")
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    onClicked: root.player.jumpLine(-1)
+                }
+                ToolButton {
+                    focusPolicy: Qt.NoFocus
+                    padding: 2
+                    implicitWidth: 34
+                    text: "›"
+                    font.pixelSize: 32
+                    font.bold: true
+                    opacity: hovered ? 1.0 : 0.85
+                    background: Item {}
+                    ToolTip.text: qsTr("Next subtitle line")
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    onClicked: root.player.jumpLine(1)
+                }
+                IconButton {
+                    iconName: "list"
+                    iconSize: 24
+                    ToolTip.text: qsTr("Subtitle list")
+                    onClicked: MementoSettings.windowSubtitleList = !MementoSettings.windowSubtitleList
+                }
+                IconButton {
+                    visible: Features.ocr && MementoSettings.ocrEnabled
+                    iconName: "eye"
+                    iconSize: 24
+                    ToolTip.text: qsTr("OCR")
+                    onClicked: root.player.startOcrMode()
+                }
+            }
         }
 
         Rectangle {

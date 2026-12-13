@@ -58,6 +58,61 @@ Dialog {
     readonly property bool canAddPrevious: root.firstRow > 0
     readonly property bool canAddNext: root.lastRow >= 0 && root.lastRow < root.rowCount - 1
 
+    /* The line(s) the word was found in: always on the card */
+    property int origFirst: -1
+    property int origLast: -1
+
+    /* Hand-edited sentence (Edit text) instead of the joined lines */
+    property bool editing: false
+
+    /* Delete card (Yomitan overlay: the card already exists in Anki) */
+    property bool deleting: false
+    property string deleteError: ""
+
+    /* Rows shown in the line list: one greyed line on each side */
+    readonly property var shownRows: {
+        const rows = [];
+        if (root.firstRow < 0) {
+            return rows;
+        }
+        const from = Math.max(0, root.firstRow - 1);
+        const to = Math.min(root.rowCount - 1, root.lastRow + 1);
+        for (let r = from; r <= to; ++r) {
+            rows.push(r);
+        }
+        return rows;
+    }
+
+    /* The sentence put on the card */
+    function joinedText() {
+        const lines = [];
+        for (let i = root.firstRow; i <= root.lastRow; ++i) {
+            const text = root.lineText(i);
+            if (text.length > 0) {
+                lines.push(text);
+            }
+        }
+        return lines.join("\n");
+    }
+
+    function headword() {
+        return root.term ? root.term.expression : root.headwordText;
+    }
+
+    /* Line text for the list, the word underlined when it is in the line */
+    function lineMarkup(text) {
+        const esc = function(t) {
+            return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        };
+        const word = root.headword();
+        const at = word && word.length > 0 ? text.indexOf(word) : -1;
+        if (at < 0) {
+            return esc(text);
+        }
+        return esc(text.substring(0, at)) + "<u>" + esc(word) + "</u>" +
+               esc(text.substring(at + word.length));
+    }
+
     function timeToX(time) {
         return (time - root.windowStart) / root.windowLength * waveform.width;
     }
@@ -94,11 +149,16 @@ Dialog {
         }
 
         root.term = term;
+        root.editing = false;
+        root.deleting = false;
+        root.deleteError = "";
         root.padStart = info.padStart ?? 0;
         root.padEnd = info.padEnd ?? 0;
         root.rowCount = info.count ?? 0;
         root.firstRow = info.first;
         root.lastRow = info.last;
+        root.origFirst = info.first;
+        root.origLast = info.last;
 
         const lines = [];
         for (let i = root.firstRow; i <= root.lastRow; ++i) {
@@ -158,10 +218,7 @@ Dialog {
             return;
         }
         root.firstRow -= 1;
-        const text = root.lineText(root.firstRow);
-        if (text.length > 0) {
-            sentenceArea.text = sentenceArea.text.length > 0 ? text + "\n" + sentenceArea.text : text;
-        }
+        sentenceArea.text = root.joinedText();
         const line = AnkiClient.cardBuilderLine(root.firstRow);
         root.selStart = Math.max(0, line.start - root.padStart);
         root.loadClip();
@@ -172,13 +229,123 @@ Dialog {
             return;
         }
         root.lastRow += 1;
-        const text = root.lineText(root.lastRow);
-        if (text.length > 0) {
-            sentenceArea.text = sentenceArea.text.length > 0 ? sentenceArea.text + "\n" + text : text;
-        }
+        sentenceArea.text = root.joinedText();
         const line = AnkiClient.cardBuilderLine(root.lastRow);
         root.selEnd = line.end + root.padEnd;
         root.loadClip();
+    }
+
+    /* Takes back an added line (only at the ends, never the word's own line) */
+    function removeFirstLine() {
+        if (root.firstRow >= root.origFirst) {
+            return;
+        }
+        root.firstRow += 1;
+        sentenceArea.text = root.joinedText();
+        const line = AnkiClient.cardBuilderLine(root.firstRow);
+        root.selStart = Math.max(0, line.start - root.padStart);
+        root.loadClip();
+    }
+
+    function removeLastLine() {
+        if (root.lastRow <= root.origLast) {
+            return;
+        }
+        root.lastRow -= 1;
+        sentenceArea.text = root.joinedText();
+        const line = AnkiClient.cardBuilderLine(root.lastRow);
+        root.selEnd = line.end + root.padEnd;
+        root.loadClip();
+    }
+
+    /* One AnkiConnect call from QML (Memento's C++ has no delete) */
+    function ankiCall(action, params, done) {
+        const profile = AnkiConfig.profile;
+        const host = profile && profile.hostname ? profile.hostname : "http://localhost";
+        const port = profile && profile.port ? profile.port : "8765";
+        const body = { action: action, version: 6, params: params };
+        if (profile && profile.useApiKey) {
+            body.key = profile.apiKey;
+        }
+        const xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) {
+                return;
+            }
+            let reply = null;
+            try {
+                reply = JSON.parse(xhr.responseText);
+            } catch (e) {
+                done(null, qsTr("AnkiConnect did not answer"));
+                return;
+            }
+            done(reply.result, reply.error);
+        };
+        xhr.open("POST", host + ":" + port);
+        xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.send(JSON.stringify(body));
+    }
+
+    /**
+     * Fork: deletes the card Yomitan just added. Only the newest note added
+     * since the moment it was made (same rule as filling it), and only when
+     * one of its fields holds the word; otherwise nothing is deleted.
+     */
+    function deleteCard() {
+        if (root.deleting) {
+            return;
+        }
+        root.deleting = true;
+        root.deleteError = "";
+        const sinceMs = Number(root.noteTime ?? 0);
+        const word = root.headword();
+        const fail = function(error) {
+            root.deleting = false;
+            root.deleteError = error;
+        };
+        root.ankiCall("findNotes", { query: "added:1" }, function(ids, error) {
+            if (error || !ids) {
+                fail(qsTr("Not deleted: %1").arg(error || qsTr("no reply")));
+                return;
+            }
+            const floor = sinceMs > 0 ? sinceMs - 10000 : Date.now() - 120000;
+            let newest = 0;
+            for (const id of ids) {
+                if (id > newest && id >= floor) {
+                    newest = id;
+                }
+            }
+            if (newest === 0) {
+                fail(qsTr("Not deleted: the new card wasn't found"));
+                return;
+            }
+            root.ankiCall("notesInfo", { notes: [newest] }, function(info, error) {
+                const note = info && info.length > 0 ? info[0] : null;
+                let matches = false;
+                if (note && note.fields) {
+                    for (const name in note.fields) {
+                        const value = String(note.fields[name].value).replace(/<[^>]*>/g, "");
+                        if (word.length > 0 && value.indexOf(word) >= 0) {
+                            matches = true;
+                            break;
+                        }
+                    }
+                }
+                if (error || !matches) {
+                    fail(qsTr("Not deleted: the newest card isn't this word"));
+                    return;
+                }
+                root.ankiCall("deleteNotes", { notes: [newest] }, function(result, error) {
+                    if (error) {
+                        fail(qsTr("Not deleted: %1").arg(error));
+                        return;
+                    }
+                    root.deleting = false;
+                    AnkiClient.clearCardBuilderOverride();
+                    root.close();
+                });
+            });
+        });
     }
 
     function setStart(time) {
@@ -235,313 +402,499 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
-    width: Math.min(820, parent.width - 40)
-    padding: 16
-    closePolicy: Popup.CloseOnEscape
+    width: Math.min(760, parent.width - 40)
+    padding: 20
+    topPadding: 18
+    /* Esc and Enter are handled below */
+    closePolicy: Popup.NoAutoClose
 
-    onAccepted: AnkiClient.setCardBuilderOverride(sentenceArea.text, root.selStart, root.selEnd)
+    onAccepted: AnkiClient.setCardBuilderOverride(root.editing ? sentenceArea.text : root.joinedText(),
+                                                  root.selStart, root.selEnd)
     onRejected: AnkiClient.clearCardBuilderOverride()
     /* Counted by visibility, which is always balanced (aboutToShow/closed
      * can get out of step and leave the overlay hidden for good) */
     onVisibleChanged: Utils.modalDialogs = Math.max(0, Utils.modalDialogs + (visible ? 1 : -1))
     onClosed: root.stopPlayhead()
 
-    /* GSM-like look: field names on the left, fields on the right */
-    readonly property color accent: "#4a8fe0"
+    /* App colours: red = selection/main, green = add */
+    readonly property color accent: "#e5383b"
     readonly property color addColor: "#27ae4b"
     readonly property color cancelColor: "#d9363e"
 
-    header: Label {
-        text: qsTr("Confirm Anki Card Details")
-        horizontalAlignment: Label.AlignHCenter
-        font.bold: true
-        padding: 10
+    /* Yomitan overlay: the card already exists, so the red button deletes
+     * it; Memento's own popup: nothing is added yet, so it just cancels */
+    readonly property bool cardExists: root.term === null
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.opened && !root.deleting
+        onActivated: root.cardExists ? root.deleteCard() : root.reject()
+    }
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: root.opened && !root.editing && !root.loading && !root.deleting
+        onActivated: root.accept()
     }
 
-    component FieldLabel: Label {
-        Layout.preferredWidth: 90
-        Layout.alignment: Qt.AlignRight | Qt.AlignTop
-        horizontalAlignment: Label.AlignRight
-        font.bold: true
+    Overlay.modal: Rectangle {
+        color: "#99000000"
     }
 
-    component FlatButton: Button {
-        id: flat
-        property color fill: flat.palette.button
-        property color textColor: flat.palette.buttonText
+    background: Rectangle {
+        color: "#1b1b1f"
+        radius: 14
+        border.width: 1
+        border.color: Qt.rgba(1, 1, 1, 0.08)
+    }
+
+    header: null
+
+    /* Small rounded grey button */
+    component PillButton: Button {
+        id: pill
+        focusPolicy: Qt.NoFocus
+        leftPadding: 12
+        rightPadding: 12
+        topPadding: 5
+        bottomPadding: 5
         background: Rectangle {
-            radius: 3
-            color: !flat.enabled ? Qt.darker(flat.fill, 1.6) : (flat.down ? Qt.darker(flat.fill, 1.2) : (flat.hovered ? Qt.lighter(flat.fill, 1.15) : flat.fill))
-            border.color: flat.palette.mid
-            border.width: flat.fill === flat.palette.button ? 1 : 0
+            radius: height / 2
+            color: pill.down ? "#3a3a40" : (pill.hovered ? "#323238" : "#26262b")
+            opacity: pill.enabled ? 1 : 0.4
         }
         contentItem: Label {
-            text: flat.text
-            color: flat.enabled ? flat.textColor : Qt.darker(flat.textColor, 1.8)
+            text: pill.text
+            color: "#d6d6db"
+            font.pixelSize: 12
             horizontalAlignment: Label.AlignHCenter
             verticalAlignment: Label.AlignVCenter
         }
     }
 
-    contentItem: ColumnLayout {
-        spacing: 12
-
-        GridLayout {
-            Layout.fillWidth: true
-            columns: 2
-            columnSpacing: 12
-            rowSpacing: 12
-
-            FieldLabel { text: qsTr("Expression:") }
+    /* Big bottom button: solid fill, or outlined when outline is set */
+    component BigButton: Button {
+        id: big
+        property color fill: "#27ae4b"
+        property bool outline: false
+        property string keyHint: ""
+        focusPolicy: Qt.NoFocus
+        topPadding: 10
+        bottomPadding: 10
+        leftPadding: 18
+        rightPadding: 18
+        background: Rectangle {
+            radius: 10
+            color: big.outline ? "transparent" :
+                   (big.down ? Qt.darker(big.fill, 1.15) : (big.hovered ? Qt.lighter(big.fill, 1.1) : big.fill))
+            border.width: big.outline ? 1.5 : 0
+            border.color: big.fill
+            opacity: big.enabled ? 1 : 0.45
+        }
+        contentItem: Row {
+            spacing: 8
             Label {
-                Layout.fillWidth: true
-                elide: Label.ElideRight
-                text: root.term ? (root.term.expression + (root.term.reading && root.term.reading !== root.term.expression ? "  【" + root.term.reading + "】" : "")) : root.headwordText
+                anchors.verticalCenter: parent.verticalCenter
+                text: big.text
+                color: big.outline ? "#ff7477" : "white"
+                font.bold: true
+                font.pixelSize: 14
             }
-
-            FieldLabel { text: qsTr("Sentence:") }
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 6
-
-                ScrollView {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 110
-
-                    TextArea {
-                        id: sentenceArea
-                        wrapMode: TextArea.Wrap
-                        selectByMouse: true
-                        background: Rectangle {
-                            color: root.palette.base
-                            border.color: sentenceArea.activeFocus ? root.accent : root.palette.mid
-                        }
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    FlatButton {
-                        text: qsTr("Add Previous Line")
-                        enabled: root.canAddPrevious
-                        onClicked: root.addPreviousLine()
-                    }
-                    FlatButton {
-                        text: qsTr("Add Next Line")
-                        enabled: root.canAddNext
-                        onClicked: root.addNextLine()
-                    }
-                    Item { Layout.fillWidth: true }
+            Rectangle {
+                visible: big.keyHint.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                width: hintLabel.implicitWidth + 10
+                height: hintLabel.implicitHeight + 2
+                radius: 4
+                color: Qt.rgba(1, 1, 1, 0.18)
+                Label {
+                    id: hintLabel
+                    anchors.centerIn: parent
+                    text: big.keyHint
+                    color: "white"
+                    font.pixelSize: 11
                 }
             }
+        }
+    }
 
-            FieldLabel { text: qsTr("Audio:") }
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 8
+    contentItem: ColumnLayout {
+        spacing: 10
 
-                Item {
-                    id: waveform
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 120
+        /* The word, its reading, "New card" */
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 10
+            Label {
+                text: root.headword()
+                color: "white"
+                font.pixelSize: 26
+                font.weight: Font.DemiBold
+            }
+            Label {
+                Layout.alignment: Qt.AlignBaseline
+                visible: root.term !== null && root.term.reading && root.term.reading !== root.term.expression
+                text: root.term ? root.term.reading : ""
+                color: "#9a9a9f"
+                font.pixelSize: 15
+            }
+            Item { Layout.fillWidth: true }
+            Label {
+                text: qsTr("NEW CARD")
+                color: "#9a9a9f"
+                font.pixelSize: 11
+                font.letterSpacing: 1
+            }
+        }
 
-                    property string dragging: ""
+        /* Lines: greyed ones are not on the card (+ Add), white ones are */
+        Rectangle {
+            Layout.fillWidth: true
+            visible: !root.editing
+            implicitHeight: linesColumn.implicitHeight + 12
+            radius: 10
+            color: "#141417"
 
-                    Rectangle {
-                        anchors.fill: parent
-                        color: Qt.darker(root.palette.window, 1.25)
-                    }
+            Column {
+                id: linesColumn
+                x: 6
+                y: 6
+                width: parent.width - 12
 
-                    /* Lit background for the selected range */
-                    Rectangle {
-                        x: root.timeToX(root.selStart)
-                        width: Math.max(0, root.timeToX(root.selEnd) - x)
-                        height: parent.height
-                        color: Qt.lighter(root.palette.window, 1.25)
-                    }
+                Repeater {
+                    model: root.shownRows
+                    delegate: Rectangle {
+                        id: lineRow
+                        required property int modelData
+                        readonly property bool inCard: modelData >= root.firstRow && modelData <= root.lastRow
+                        readonly property bool locked: modelData >= root.origFirst && modelData <= root.origLast
+                        readonly property bool removable: inCard && !locked &&
+                            (modelData === root.firstRow || modelData === root.lastRow)
+                        width: linesColumn.width
+                        height: Math.max(34, lineLabel.implicitHeight + 10)
+                        radius: 7
+                        color: !inCard && lineHover.hovered ? "#1d1d21" : "transparent"
 
-                    Canvas {
-                        id: canvas
-                        anchors.fill: parent
-                        onPaint: {
-                            const ctx = getContext("2d");
-                            ctx.reset();
-                            const peaks = root.peaks;
-                            if (!peaks || peaks.length === 0) {
-                                return;
+                        HoverHandler { id: lineHover }
+
+                        Label {
+                            id: lineLabel
+                            anchors.left: parent.left
+                            anchors.leftMargin: 8
+                            anchors.right: lineAction.left
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            wrapMode: Text.Wrap
+                            textFormat: Text.StyledText
+                            text: root.lineMarkup(root.lineText(lineRow.modelData))
+                            color: lineRow.inCard ? "white" : "#6f6f76"
+                            font.pixelSize: 17
+                        }
+
+                        Item {
+                            id: lineAction
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.max(actionButton.visible ? actionButton.implicitWidth : 0,
+                                            lockLabel.visible ? lockLabel.implicitWidth : 0)
+                            height: actionButton.implicitHeight
+
+                            Label {
+                                id: lockLabel
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: lineRow.locked && lineRow.modelData === root.origFirst
+                                text: qsTr("hovered line")
+                                color: "#6e6e74"
+                                font.pixelSize: 11
                             }
-                            const barWidth = width / peaks.length;
-                            const mid = height / 2;
-                            for (let i = 0; i < peaks.length; ++i) {
-                                const x = i * barWidth;
-                                const inside = x + barWidth >= root.timeToX(root.selStart) &&
-                                               x <= root.timeToX(root.selEnd);
-                                ctx.fillStyle = inside ? String(root.accent) : "#6b6b6b";
-                                const h = Math.max(1, peaks[i] * (height - 12));
-                                ctx.fillRect(x, mid - h / 2, Math.max(1, barWidth - 0.5), h);
+
+                            Button {
+                                id: actionButton
+                                anchors.right: parent.right
+                                visible: !lineRow.inCard || lineRow.removable
+                                focusPolicy: Qt.NoFocus
+                                leftPadding: 10
+                                rightPadding: 10
+                                topPadding: 3
+                                bottomPadding: 3
+                                text: lineRow.inCard ? qsTr("× Remove") : qsTr("+ Add")
+                                onClicked: {
+                                    if (!lineRow.inCard) {
+                                        lineRow.modelData < root.firstRow ? root.addPreviousLine() : root.addNextLine();
+                                    } else {
+                                        lineRow.modelData === root.firstRow ? root.removeFirstLine() : root.removeLastLine();
+                                    }
+                                }
+                                background: Rectangle {
+                                    radius: height / 2
+                                    color: lineRow.inCard ? Qt.rgba(0.898, 0.22, 0.231, actionButton.hovered ? 0.22 : 0.12) :
+                                                            (actionButton.hovered ? "#323238" : "#26262b")
+                                }
+                                contentItem: Label {
+                                    text: actionButton.text
+                                    color: lineRow.inCard ? "#ff8a8c" : "#bdbdc2"
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                }
                             }
                         }
-                        Connections {
-                            target: root
-                            function onPeaksChanged() { canvas.requestPaint(); }
-                            function onSelStartChanged() { canvas.requestPaint(); }
-                            function onSelEndChanged() { canvas.requestPaint(); }
-                        }
-                        onWidthChanged: requestPaint()
-                        onHeightChanged: requestPaint()
-                    }
-
-                    /* Handles: a thin line with small grips at both ends */
-                    Repeater {
-                        model: [
-                            { time: root.selStart },
-                            { time: root.selEnd }
-                        ]
-                        delegate: Item {
-                            required property var modelData
-                            x: root.timeToX(modelData.time) - 5
-                            width: 10
-                            height: waveform.height
-
-                            Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: 2
-                                height: parent.height
-                                color: root.accent
-                            }
-                            Rectangle {
-                                anchors.top: parent.top
-                                width: parent.width
-                                height: 10
-                                color: root.accent
-                            }
-                            Rectangle {
-                                anchors.bottom: parent.bottom
-                                width: parent.width
-                                height: 10
-                                color: root.accent
-                            }
-                        }
-                    }
-
-                    /* Moving playhead while audio plays */
-                    Rectangle {
-                        visible: root.playPos >= 0
-                        x: root.timeToX(root.playPos) - width / 2
-                        width: 2
-                        height: parent.height
-                        color: "white"
-                    }
-
-                    Label {
-                        anchors.centerIn: parent
-                        visible: root.loading || root.audioError.length > 0
-                        text: root.loading ? qsTr("Loading audio...") : root.audioError
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.SizeHorCursor
-                        onPressed: function(mouse) {
-                            const toStart = Math.abs(mouse.x - root.timeToX(root.selStart));
-                            const toEnd = Math.abs(mouse.x - root.timeToX(root.selEnd));
-                            waveform.dragging = toStart <= toEnd ? "start" : "end";
-                            if (waveform.dragging === "start") {
-                                root.setStart(root.xToTime(mouse.x));
-                            } else {
-                                root.setEnd(root.xToTime(mouse.x));
-                            }
-                        }
-                        onPositionChanged: function(mouse) {
-                            if (waveform.dragging === "start") {
-                                root.setStart(root.xToTime(mouse.x));
-                            } else if (waveform.dragging === "end") {
-                                root.setEnd(root.xToTime(mouse.x));
-                            }
-                        }
-                        onReleased: waveform.dragging = ""
                     }
                 }
+            }
+        }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
+        /* Free editing of the sentence (replaces the line list) */
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 110
+            visible: root.editing
 
-                    FlatButton {
-                        text: qsTr("▶ Play Selected Range")
-                        enabled: !root.loading && root.clipUrl.length > 0
-                        onClicked: root.playRange()
-                    }
-                    FlatButton {
-                        text: qsTr("▶ Play Full Clip")
-                        enabled: !root.loading && root.clipUrl.length > 0
-                        onClicked: root.playFull()
-                    }
-                    FlatButton {
-                        text: qsTr("Reset Trim")
-                        onClicked: root.resetTrim(true)
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Label { text: qsTr("Start") }
-                    FlatButton {
-                        text: "−"
-                        implicitWidth: 34
-                        onClicked: root.setStart(root.selStart - root.nudge)
-                    }
-                    FlatButton {
-                        text: "+"
-                        implicitWidth: 34
-                        onClicked: root.setStart(root.selStart + root.nudge)
-                    }
-                    Label {
-                        Layout.leftMargin: 6
-                        text: qsTr("End")
-                    }
-                    FlatButton {
-                        text: "−"
-                        implicitWidth: 34
-                        onClicked: root.setEnd(root.selEnd - root.nudge)
-                    }
-                    FlatButton {
-                        text: "+"
-                        implicitWidth: 34
-                        onClicked: root.setEnd(root.selEnd + root.nudge)
-                    }
-                    Label {
-                        Layout.leftMargin: 6
-                        opacity: 0.7
-                        text: qsTr("%1 s").arg(Math.max(0, root.selEnd - root.selStart).toFixed(2))
-                    }
+            TextArea {
+                id: sentenceArea
+                wrapMode: TextArea.Wrap
+                selectByMouse: true
+                color: "white"
+                font.pixelSize: 16
+                background: Rectangle {
+                    radius: 10
+                    color: "#141417"
+                    border.color: sentenceArea.activeFocus ? root.accent : "transparent"
                 }
             }
         }
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.topMargin: 4
-            spacing: 12
-
-            FlatButton {
+            Label {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 40
+                text: root.editing ? qsTr("Editing the text by hand: lines can't be added or removed now.") :
+                                     qsTr("Grey lines aren't on the card. Adding a line also stretches the audio to cover it.")
+                color: "#6e6e74"
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+            Label {
+                text: root.editing ? qsTr("Back to lines") : qsTr("Edit text")
+                color: textLinkHover.hovered ? "#dddddd" : "#9a9a9f"
+                font.pixelSize: 12
+                font.underline: true
+                HoverHandler { id: textLinkHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler {
+                    onTapped: {
+                        if (!root.editing) {
+                            sentenceArea.text = root.joinedText();
+                        }
+                        root.editing = !root.editing;
+                    }
+                }
+            }
+        }
+
+        /* Waveform */
+        Item {
+            id: waveform
+            Layout.fillWidth: true
+            Layout.preferredHeight: 96
+
+            property string dragging: ""
+
+            Rectangle {
+                anchors.fill: parent
+                radius: 10
+                color: "#141417"
+            }
+
+            /* Lit background for the selected range */
+            Rectangle {
+                x: root.timeToX(root.selStart)
+                width: Math.max(0, root.timeToX(root.selEnd) - x)
+                height: parent.height
+                color: Qt.rgba(0.898, 0.22, 0.231, 0.08)
+            }
+
+            Canvas {
+                id: canvas
+                anchors.fill: parent
+                onPaint: {
+                    const ctx = getContext("2d");
+                    ctx.reset();
+                    const peaks = root.peaks;
+                    if (!peaks || peaks.length === 0) {
+                        return;
+                    }
+                    const barWidth = width / peaks.length;
+                    const mid = height / 2;
+                    for (let i = 0; i < peaks.length; ++i) {
+                        const x = i * barWidth;
+                        const inside = x + barWidth >= root.timeToX(root.selStart) &&
+                                       x <= root.timeToX(root.selEnd);
+                        ctx.fillStyle = inside ? "#f2f2f2" : "#4a4a52";
+                        const h = Math.max(1, peaks[i] * (height - 12));
+                        ctx.fillRect(x, mid - h / 2, Math.max(1, barWidth - 0.5), h);
+                    }
+                }
+                Connections {
+                    target: root
+                    function onPeaksChanged() { canvas.requestPaint(); }
+                    function onSelStartChanged() { canvas.requestPaint(); }
+                    function onSelEndChanged() { canvas.requestPaint(); }
+                }
+                onWidthChanged: requestPaint()
+                onHeightChanged: requestPaint()
+            }
+
+            /* Handles: a red line with small grips at both ends */
+            Repeater {
+                model: [
+                    { time: root.selStart },
+                    { time: root.selEnd }
+                ]
+                delegate: Item {
+                    required property var modelData
+                    x: root.timeToX(modelData.time) - 5
+                    width: 10
+                    height: waveform.height
+
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 2
+                        height: parent.height
+                        color: root.accent
+                    }
+                    Rectangle {
+                        anchors.top: parent.top
+                        width: parent.width
+                        height: 10
+                        radius: 2
+                        color: root.accent
+                    }
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 10
+                        radius: 2
+                        color: root.accent
+                    }
+                }
+            }
+
+            /* Moving playhead while audio plays */
+            Rectangle {
+                visible: root.playPos >= 0
+                x: root.timeToX(root.playPos) - width / 2
+                width: 2
+                height: parent.height
+                color: "white"
+            }
+
+            Label {
+                anchors.centerIn: parent
+                visible: root.loading || root.audioError.length > 0
+                text: root.loading ? qsTr("Loading audio...") : root.audioError
+                color: "#9a9a9f"
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.SizeHorCursor
+                onPressed: function(mouse) {
+                    const toStart = Math.abs(mouse.x - root.timeToX(root.selStart));
+                    const toEnd = Math.abs(mouse.x - root.timeToX(root.selEnd));
+                    waveform.dragging = toStart <= toEnd ? "start" : "end";
+                    if (waveform.dragging === "start") {
+                        root.setStart(root.xToTime(mouse.x));
+                    } else {
+                        root.setEnd(root.xToTime(mouse.x));
+                    }
+                }
+                onPositionChanged: function(mouse) {
+                    if (waveform.dragging === "start") {
+                        root.setStart(root.xToTime(mouse.x));
+                    } else if (waveform.dragging === "end") {
+                        root.setEnd(root.xToTime(mouse.x));
+                    }
+                }
+                onReleased: waveform.dragging = ""
+            }
+        }
+
+        /* Play / reset on the left, nudges and length on the right */
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+
+            PillButton {
+                text: qsTr("▶ Selection")
+                enabled: !root.loading && root.clipUrl.length > 0
+                onClicked: root.playRange()
+            }
+            PillButton {
+                text: qsTr("▶ Full")
+                enabled: !root.loading && root.clipUrl.length > 0
+                onClicked: root.playFull()
+            }
+            PillButton {
+                text: qsTr("Reset")
+                onClicked: root.resetTrim(true)
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Label { text: qsTr("Start"); color: "#9a9a9f"; font.pixelSize: 12 }
+            PillButton { text: "−"; onClicked: root.setStart(root.selStart - root.nudge) }
+            PillButton { text: "+"; onClicked: root.setStart(root.selStart + root.nudge) }
+            Label { Layout.leftMargin: 6; text: qsTr("End"); color: "#9a9a9f"; font.pixelSize: 12 }
+            PillButton { text: "−"; onClicked: root.setEnd(root.selEnd - root.nudge) }
+            PillButton { text: "+"; onClicked: root.setEnd(root.selEnd + root.nudge) }
+            Label {
+                Layout.leftMargin: 6
+                color: "#dddddd"
+                font.pixelSize: 12
+                text: qsTr("%1 s").arg(Math.max(0, root.selEnd - root.selStart).toFixed(2))
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: root.deleteError.length > 0 || root.deleting
+            text: root.deleting ? qsTr("Deleting…") : root.deleteError
+            color: root.deleting ? "#9a9a9f" : "#ff8a8c"
+            wrapMode: Text.Wrap
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.topMargin: 6
+            spacing: 10
+
+            BigButton {
+                Layout.fillWidth: true
                 text: qsTr("Add to Anki")
                 fill: root.addColor
-                textColor: "white"
-                enabled: !root.loading
+                keyHint: root.editing ? "" : qsTr("Enter")
+                enabled: !root.loading && !root.deleting
                 onClicked: root.accept()
             }
-            FlatButton {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 40
-                text: qsTr("Cancel")
+            BigButton {
+                text: root.cardExists ? qsTr("Delete card") : qsTr("Cancel")
                 fill: root.cancelColor
-                textColor: "white"
-                onClicked: root.reject()
+                outline: !root.cardExists
+                keyHint: qsTr("Esc")
+                enabled: !root.deleting
+                onClicked: root.cardExists ? root.deleteCard() : root.reject()
             }
+        }
+
+        Label {
+            Layout.alignment: Qt.AlignRight
+            visible: root.cardExists
+            text: qsTr("Keep it without sentence / audio / picture")
+            color: keepHover.hovered ? "#dddddd" : "#9a9a9f"
+            font.pixelSize: 12
+            font.underline: true
+            HoverHandler { id: keepHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: if (!root.deleting) root.reject() }
         }
     }
 }
