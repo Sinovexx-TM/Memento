@@ -712,6 +712,11 @@ Item {
         /* Title drawn inside, next to the poster */
         header: null
         footer: null
+        /* The Windows 11 style draws dialogs bigger than their content */
+        leftInset: 0
+        topInset: 0
+        rightInset: 0
+        bottomInset: 0
         background: Rectangle {
             color: "#1b1b1f"
             radius: 14

@@ -1222,8 +1222,9 @@ Rectangle {
                                         bottomMargin: progressBar.visible ? 1 : 3
                                     }
                                     text: "⋯"
-                                    color: moreArea.containsMouse ? root.textColor : root.faintColor
-                                    font.pixelSize: 16
+                                    color: moreArea.containsMouse ? root.textColor : root.dimColor
+                                    font.pixelSize: 22
+                                    font.bold: true
 
                                     MouseArea {
                                         id: moreArea

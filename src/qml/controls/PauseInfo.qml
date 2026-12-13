@@ -59,23 +59,44 @@ Item {
      * "88% known": share of the episode's words you know, from the word
      * highlighting helper (SinoSensei's highlight_server.py, started by the
      * Yomitan overlay on port 8766; no helper = no line). An external
-     * subtitle file is read whole when the episode loads, so it covers the
-     * whole episode; embedded subtitles only list the lines played so far.
+     * subtitle file is read whole when the episode loads; an embedded track is
+     * read whole from the video file by the helper (see embeddedStream).
      */
     property string coverageText: ""
     property int coveragePct: 0
     property string coveragePath: ""
     property int coverageRequest: 0
 
-    function subtitlesAreExternal() {
+    /* Embedded subtitle track: its index among the file's own subtitle
+     * streams (mpv numbers those first, in file order), else -1. The helper
+     * reads that track whole from the file: Memento only knows the lines
+     * played so far, which after a resume can be a single line. */
+    function embeddedStream() {
         const tracks = root.player.state.subtitleTracks;
         const sid = root.player.state.sid;
+        let index = 0;
         for (let i = 0; i < tracks.length; ++i) {
             if (tracks[i].id === sid) {
-                return tracks[i].external;
+                return tracks[i].external ? -1 : index;
+            }
+            if (!tracks[i].external) {
+                ++index;
             }
         }
-        return false;
+        return -1;
+    }
+
+    /* Ask early (episode or track changed), so the first pause has it:
+     * reading a track from the file takes a few seconds */
+    Timer {
+        id: coverageWarmup
+        interval: 3000
+        onTriggered: root.updateCoverage()
+    }
+    Connections {
+        target: root.player.state
+        function onPathChanged() { coverageWarmup.restart(); }
+        function onSidChanged() { coverageWarmup.restart(); }
     }
 
     function updateCoverage() {
@@ -95,7 +116,8 @@ Item {
                 lines.push(text);
             }
         }
-        if (lines.length === 0) {
+        const stream = root.embeddedStream();
+        if (lines.length === 0 && stream < 0) {
             return;
         }
         const request = ++root.coverageRequest;
@@ -117,7 +139,12 @@ Item {
         };
         xhr.open("POST", "http://127.0.0.1:8766/coverage");
         xhr.setRequestHeader("Content-Type", "application/json");
-        xhr.send(JSON.stringify({ lines: lines }));
+        const body = { lines: lines };
+        if (stream >= 0 && path.length > 0) {
+            body.file = path;
+            body.stream = stream;
+        }
+        xhr.send(JSON.stringify(body));
     }
 
     /* Space the text can use above the subtitles */

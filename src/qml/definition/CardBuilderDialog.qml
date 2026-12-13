@@ -99,13 +99,15 @@ Dialog {
         return root.term ? root.term.expression : root.headwordText;
     }
 
-    /* Line text for the list, the word underlined when it is in the line */
-    function lineMarkup(text) {
+    /* Line text for the list, the word underlined in the line it was
+     * looked up in (not in the other lines: a one-kana word would mark
+     * whatever kana matches first there) */
+    function lineMarkup(text, underline) {
         const esc = function(t) {
             return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         };
         const word = root.headword();
-        const at = word && word.length > 0 ? text.indexOf(word) : -1;
+        const at = underline && word && word.length > 0 ? text.indexOf(word) : -1;
         if (at < 0) {
             return esc(text);
         }
@@ -453,6 +455,13 @@ Dialog {
         color: "#99000000"
     }
 
+    /* The Windows 11 style draws dialogs bigger than their content (room
+     * for its shadow): without this the box had ~32 px of empty edge */
+    leftInset: 0
+    topInset: 0
+    rightInset: 0
+    bottomInset: 0
+
     background: Rectangle {
         color: "#1b1b1f"
         radius: 14
@@ -601,7 +610,7 @@ Dialog {
                             anchors.verticalCenter: parent.verticalCenter
                             wrapMode: Text.Wrap
                             textFormat: Text.StyledText
-                            text: root.lineMarkup(root.lineText(lineRow.modelData))
+                            text: root.lineMarkup(root.lineText(lineRow.modelData), lineRow.locked)
                             color: lineRow.inCard ? "white" : "#6f6f76"
                             font.pixelSize: 17
                         }
