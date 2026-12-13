@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import Ripose.Memento
 
 import "../definition"
@@ -305,7 +306,11 @@ MpvPlayer {
             }
         }
         function onNoteAdded(info) {
-            root.fillYomitanNote(info);
+            if (info.held) {
+                root.holdCard(info);
+            } else {
+                root.fillYomitanNote(info);
+            }
         }
     }
 
@@ -380,18 +385,814 @@ MpvPlayer {
         id: overlayCardBuilder
         property double noteTime: 0
         onAccepted: {
+            if (root.reviewOpen) {
+                root.reviewSave(false, true);
+                return;
+            }
             root.fillNoteNow(overlayCardBuilder.noteTime);
             AnkiClient.clearCardBuilderOverride();
         }
+        /* Review: the card list's buttons */
+        onReviewBare: {
+            overlayCardBuilder.close();
+            root.reviewSave(true, false);
+        }
+        onReviewDelete: root.reviewDelete()
+        onReviewSelect: function(id) {
+            overlayCardBuilder.close();
+            root.reviewGo(id);
+        }
+        onReviewClose: root.reviewFinish()
         /* Resume (if the hover paused it) only once the builder is closed */
-        onClosed: hoverResumeTimer.restart()
+        onClosed: {
+            if (!root.reviewOpen) {
+                hoverResumeTimer.restart();
+            }
+        }
     }
+
+    /* ---- Fork: review cards later --------------------------------------
+     * Cards Yomitan adds from subtitles are held by the overlay (not in
+     * Anki yet). Each one keeps its note, file and position; it's added
+     * to Anki when reviewed (card builder, Enter), or all at once with
+     * their defaults. The list is saved, so cards wait across restarts. */
+
+    property var reviewQueue: root.readReviewQueue()
+    /* Cards of the file that's open */
+    readonly property int reviewHere: {
+        const path = root.state.path ?? "";
+        return path.length > 0 ? root.reviewQueue.filter(c => c.file === path).length : 0;
+    }
+    readonly property int reviewCount: root.reviewQueue.length
+    /* The cards of this review (ids, in order) */
+    property var reviewIds: []
+    property bool reviewOpen: false
+    /* Adding the cards with their defaults, one after another */
+    property bool reviewAuto: false
+    property string reviewCurrent: ""
+    /* Where the review started: {path, pos, paused, library} */
+    property var reviewOrigin: null
+    property string reviewAskedPath: ""
+    property bool reviewAskWaiting: false
+    property string reviewAskPath: ""
+    property bool reviewAskPaused: false
+    /* Cards of this review whose line couldn't be found (kept, skipped) */
+    property var reviewSkipped: []
+    /* The review is opening a file: it must stay paused (Main.qml plays
+     * every file that loads otherwise) */
+    property bool reviewLoading: false
+
+    function optionOn(key, fallback) {
+        const value = WatchHistory.option(key, fallback);
+        return value === true || value === "true" || value === 1 || value === "1";
+    }
+
+    function readReviewQueue() {
+        try {
+            const list = JSON.parse(String(WatchHistory.option("review-queue", "[]")));
+            return Array.isArray(list) ? list.filter(c => c && c.note && c.file) : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function saveReviewQueue(list) {
+        root.reviewQueue = list;
+        WatchHistory.setOption("review-queue", JSON.stringify(list));
+    }
+
+    function reviewCard(id) {
+        return root.reviewQueue.find(c => c.id === id) ?? null;
+    }
+
+    /* The cards of this review that are still waiting */
+    function reviewCards() {
+        return root.reviewIds.map(id => root.reviewCard(id)).filter(c => c !== null);
+    }
+
+    /* The overlay held a card Yomitan added */
+    function holdCard(info) {
+        const note = info.note;
+        const path = root.state.path ?? "";
+        if (!note) {
+            return;
+        }
+        if (!root.optionOn("review-later", true) || path.length === 0) {
+            root.addHeldNow(info);
+            return;
+        }
+        const card = {
+            id: String(Date.now()) + "-" + Math.floor(Math.random() * 1000000),
+            note: note,
+            word: root.headwordOf(note.fields ?? {}),
+            file: path,
+            pos: root.state.timePosition ?? 0,
+            episode: root.toggl.label(),
+            added: Date.now()
+        };
+        root.saveReviewQueue(root.reviewQueue.concat([card]));
+        cardNote.show(card);
+    }
+
+    /* Review later is off: add the held card now, then fill it as before */
+    function addHeldNow(info) {
+        const added = Date.now();
+        overlayCardBuilder.ankiCall("addNote", { note: info.note }, function(id, error) {
+            if (error || !id) {
+                root.controller.showText(qsTr("Card not added: %1").arg(error || qsTr("no reply")));
+                return;
+            }
+            root.fillYomitanNote({ time: added, fields: info.note.fields ?? {} });
+        });
+    }
+
+    /* From the video: this episode's cards (one of them first). From the
+     * Library (no video): every card, opening each episode as needed. */
+    /* forPath: review that episode's cards (the end-of-episode question,
+     * asked even when autoplay has already opened the next episode) */
+    function openReview(firstId, forPath) {
+        if (root.reviewOpen || root.reviewQueue.length === 0) {
+            return;
+        }
+        const path = root.state.path ?? "";
+        const fromVideo = path.length > 0 && !libraryView.visible;
+        const target = forPath ? forPath : (fromVideo ? path : "");
+        const cards = target.length > 0 ? root.reviewQueue.filter(c => c.file === target)
+                                        : root.reviewQueue.slice();
+        if (cards.length === 0) {
+            if (!forPath) {
+                root.controller.showText(qsTr("These cards are from other episodes: review them from the Library"));
+            }
+            return;
+        }
+        /* Same episode first, then in the order they were added */
+        root.reviewIds = cards.map(c => c.id);
+        root.reviewSkipped = [];
+        root.reviewOrigin = {
+            path: fromVideo ? path : "",
+            pos: root.state.timePosition ?? 0,
+            /* The end-of-episode question paused the video: go back to how
+             * it was before that */
+            paused: root.reviewAskPaused ? false : root.state.pause,
+            library: libraryView.visible
+        };
+        root.reviewAskPaused = false;
+        /* The review opens another file: the one playing is saved first,
+         * then nothing is saved or counted until the review ends */
+        if (cards.some(c => c.file !== path)) {
+            if (fromVideo) {
+                root.watchTracker.flush();
+            }
+            root.watchTracker.suspended = true;
+            root.toggl.suspended = true;
+        }
+        if (!fromVideo) {
+            libraryView.visible = false;
+        }
+        root.hoverPaused = false;
+        root.controller.pause();
+        root.reviewOpen = true;
+        const first = firstId && root.reviewIds.indexOf(firstId) >= 0 ? firstId : root.reviewIds[0];
+        root.reviewGo(first);
+    }
+
+    /* Add every card of this episode with its defaults (no builder) */
+    function addAllAsIs(forPath) {
+        root.openReview("", forPath);
+        if (root.reviewOpen) {
+            root.reviewAuto = true;
+        }
+    }
+
+    /* Show a card: open its episode if needed, go to its moment, then
+     * open the builder (or add it at once when adding all) */
+    function reviewGo(id) {
+        const card = root.reviewCard(id);
+        if (!card) {
+            root.reviewNext();
+            return;
+        }
+        root.reviewCurrent = id;
+        overlayCardBuilder.queueCards = root.reviewCards();
+        overlayCardBuilder.queueIndex = overlayCardBuilder.queueCards.findIndex(c => c.id === id);
+        if ((root.state.path ?? "") !== card.file) {
+            root.reviewLoading = true;
+            root.controller.loadFile(card.file, false, [`start=${Math.max(0, card.pos)}`, "pause=yes"]);
+        } else {
+            root.controller.pause();
+            root.controller.seek(card.pos);
+        }
+        reviewWait.begin(card.file, card.pos, function(ok) {
+            if (!ok) {
+                root.controller.showText(qsTr("Couldn't open %1 for this card").arg(card.episode || card.file));
+                root.reviewFinish();
+                return;
+            }
+            if (root.reviewAuto) {
+                root.reviewSave(false, false);
+                return;
+            }
+            root.reviewOpenBuilder(card, 0);
+        });
+    }
+
+    /* Opens the builder at the card's line. A file that has just been
+     * opened shows its subtitle a moment after the frame, so it's tried
+     * again for up to 6 s (seeking to the card again now and then). A card
+     * whose line never shows is never added on its own: it stays in the
+     * list and the review moves on. */
+    function reviewOpenBuilder(card, tries) {
+        if (!root.reviewOpen || root.reviewCurrent !== card.id) {
+            return;
+        }
+        /* The builder takes the line showing now: the card's moment */
+        if (!root.state.pause || Math.abs((root.state.timePosition ?? -100) - card.pos) > 0.5) {
+            root.controller.pause();
+            root.controller.seek(card.pos);
+        } else {
+            overlayCardBuilder.useTrack(root.state);
+            if (overlayCardBuilder.openForHeadword(card.word)) {
+                return;
+            }
+        }
+        if (tries < 30) {
+            if (tries % 10 === 9) {
+                root.controller.seek(card.pos);
+            }
+            reviewRetry.card = card;
+            reviewRetry.tries = tries + 1;
+            reviewRetry.restart();
+            return;
+        }
+        root.reviewSkipped = root.reviewSkipped.concat([card.id]);
+        root.controller.showText(qsTr("Couldn't find the line for %1: it stays in the list").arg(card.word));
+        root.reviewNext();
+    }
+
+    Timer {
+        id: reviewRetry
+        interval: 200
+        property var card: null
+        property int tries: 0
+        onTriggered: {
+            if (reviewRetry.card) {
+                root.reviewOpenBuilder(reviewRetry.card, reviewRetry.tries);
+            }
+        }
+    }
+
+    /* Add the current card to Anki, then fill it (sentence, audio,
+     * picture) unless bare; override = the builder's choices are set */
+    function reviewSave(bare, override) {
+        const card = root.reviewCard(root.reviewCurrent);
+        if (!card) {
+            root.reviewNext();
+            return;
+        }
+        const added = Date.now();
+        if (root.reviewAuto) {
+            const total = root.reviewIds.length;
+            const left = root.reviewCards().length;
+            root.controller.showText(qsTr("Adding cards %1 / %2").arg(total - left + 1).arg(total));
+        }
+        let note = card.note;
+        if (override && !bare) {
+            note = Object.assign({}, card.note, {
+                fields: root.sentenceFields(card.note.fields ?? {},
+                                            overlayCardBuilder.originalText,
+                                            overlayCardBuilder.acceptedText)
+            });
+        }
+        overlayCardBuilder.ankiCall("addNote", { note: note }, function(id, error) {
+            if (error || !id) {
+                if (override) {
+                    AnkiClient.clearCardBuilderOverride();
+                }
+                root.controller.showText(qsTr("%1 not added: %2").arg(card.word).arg(error || qsTr("no reply")));
+                /* Kept in the list; stop adding the rest automatically */
+                root.reviewAuto = false;
+                root.reviewGo(card.id);
+                return;
+            }
+            if (!bare) {
+                root.fillNoteNow(added);
+            }
+            if (override) {
+                AnkiClient.clearCardBuilderOverride();
+            }
+            root.saveReviewQueue(root.reviewQueue.filter(c => c.id !== card.id));
+            root.reviewNext();
+        });
+    }
+
+    /* Yomitan cuts the sentence at 。 and only takes the hovered row, so a
+     * held card's sentence field can be part of the line. The field holding
+     * the longest part of the line gets the review's text (lines added,
+     * edits), the word Yomitan marked kept marked, rows joined with <br>.
+     * Same rule as AnkiClient::fillNewNote; a tie is left alone so the word
+     * field is never overwritten. */
+    function sentenceFields(fields, line, text) {
+        const plain = v => String(v ?? "").replace(/<[^>]*>/g, "")
+                                          .replace(/&nbsp;/g, " ").replace(/\s+/g, "");
+        const lineFlat = plain(line);
+        if (String(text ?? "").trim().length === 0 || lineFlat.length === 0) {
+            return fields;
+        }
+        let longest = 0;
+        let count = 0;
+        for (const name in fields) {
+            const p = plain(fields[name]);
+            if (p.length < 2 || !lineFlat.includes(p)) {
+                continue;
+            }
+            if (p.length > longest) {
+                longest = p.length;
+                count = 1;
+            } else if (p.length === longest) {
+                ++count;
+            }
+        }
+        if (count !== 1) {
+            return fields;
+        }
+        const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                          .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        const copy = Object.assign({}, fields);
+        for (const name in fields) {
+            const p = plain(fields[name]);
+            if (p.length !== longest || !lineFlat.includes(p)) {
+                continue;
+            }
+            let value = esc(String(text));
+            const mark = /<(b|strong|u|span)[^>]*>([^<]+)<\/\1>/i.exec(String(fields[name]));
+            if (mark) {
+                const word = esc(mark[2]);
+                const at = value.indexOf(word);
+                if (at >= 0) {
+                    value = value.slice(0, at) + mark[0] + value.slice(at + word.length);
+                }
+            }
+            copy[name] = value.replace(/\n/g, "<br>");
+        }
+        return copy;
+    }
+
+    /* Drop the current card (never reaches Anki) */
+    function reviewDelete() {
+        const card = root.reviewCard(root.reviewCurrent);
+        overlayCardBuilder.close();
+        if (card) {
+            overlayCardBuilder.forgetMined(card.word);
+            root.saveReviewQueue(root.reviewQueue.filter(c => c.id !== card.id));
+        }
+        root.reviewNext();
+    }
+
+    /* The next waiting card of this review, or the end */
+    function reviewNext() {
+        const cards = root.reviewCards().filter(c => root.reviewSkipped.indexOf(c.id) < 0);
+        if (cards.length === 0) {
+            root.reviewFinish();
+            return;
+        }
+        root.reviewGo(cards[0].id);
+    }
+
+    /* Back to where the review started */
+    function reviewFinish() {
+        reviewWait.stop();
+        reviewRetry.stop();
+        root.reviewLoading = false;
+        root.reviewSkipped = [];
+        overlayCardBuilder.queueCards = null;
+        if (overlayCardBuilder.opened) {
+            overlayCardBuilder.close();
+        }
+        const origin = root.reviewOrigin;
+        root.reviewOpen = false;
+        root.reviewAuto = false;
+        root.reviewCurrent = "";
+        root.reviewIds = [];
+        root.reviewOrigin = null;
+        if (!origin) {
+            return;
+        }
+        const resumeTracking = function() {
+            root.watchTracker.suspended = false;
+            root.toggl.suspended = false;
+        };
+        if (origin.path.length > 0) {
+            if ((root.state.path ?? "") === origin.path) {
+                /* Same episode: back to the moment it was at */
+                root.controller.seek(origin.pos);
+                if (!origin.paused) {
+                    root.controller.play();
+                }
+                resumeTracking();
+                return;
+            }
+            /* The review opened another episode: back to the one that was
+             * playing; counted again once it's there */
+            root.reviewLoading = true;
+            root.controller.loadFile(origin.path, false, [`start=${Math.max(0, origin.pos)}`, "pause=yes"]);
+            reviewWait.begin(origin.path, origin.pos, function() {
+                resumeTracking();
+                if (!origin.paused) {
+                    root.controller.play();
+                }
+            });
+            return;
+        }
+        /* From the Library: close the episode it opened, unsaved */
+        if ((root.state.path ?? "").length > 0) {
+            root.controller.stop();
+        }
+        Qt.callLater(function() {
+            root.watchTracker.suspended = false;
+            root.toggl.suspended = false;
+            if (origin.library) {
+                libraryView.open();
+            }
+        });
+    }
+
+    /* Asked after an episode with cards waiting */
+    function askReview(path) {
+        const cards = root.reviewQueue.filter(c => c.file === path);
+        if (cards.length === 0 || root.reviewOpen || libraryView.visible) {
+            return;
+        }
+        root.reviewAskedPath = path;
+        root.reviewAskPath = path;
+        /* Autoplay may already be playing the next episode: paused while
+         * asking, played again on Later */
+        root.reviewAskPaused = !root.state.pause && (root.state.path ?? "").length > 0;
+        if (root.reviewAskPaused) {
+            root.controller.pause();
+        }
+        reviewAsk.open();
+    }
+
+    /* Waits until the card's file is open at the card's moment */
+    Timer {
+        id: reviewWait
+        interval: 100
+        repeat: true
+        property string file: ""
+        property real pos: 0
+        property int ticks: 0
+        property int settled: 0
+        property var done: null
+
+        function begin(file, pos, done) {
+            reviewWait.file = file;
+            reviewWait.pos = pos;
+            reviewWait.done = done;
+            reviewWait.ticks = 0;
+            reviewWait.settled = 0;
+            reviewWait.restart();
+        }
+
+        onTriggered: {
+            reviewWait.ticks += 1;
+            const here = (root.state.path ?? "") === reviewWait.file && root.state.duration > 0 &&
+                         Math.abs((root.state.timePosition ?? -100) - reviewWait.pos) < 0.5;
+            /* A few ticks more so the frame and the subtitle line are there */
+            reviewWait.settled = here ? reviewWait.settled + 1 : 0;
+            if (reviewWait.settled >= 3 || reviewWait.ticks > 150) {
+                reviewWait.stop();
+                root.reviewLoading = false;
+                const done = reviewWait.done;
+                reviewWait.done = null;
+                if (done) {
+                    done(reviewWait.settled >= 3);
+                }
+                return;
+            }
+            /* Loaded but not where the card is (resume seek, etc.) */
+            if ((root.state.path ?? "") === reviewWait.file && root.state.duration > 0 &&
+                reviewWait.settled === 0 && reviewWait.ticks % 10 === 0) {
+                root.controller.pause();
+                root.controller.seek(reviewWait.pos);
+            }
+        }
+    }
+
+    Connections {
+        target: watchTracker
+        function onFinished(path) {
+            if (root.reviewOpen || path === root.reviewAskedPath ||
+                !root.optionOn("review-ask", true) ||
+                !root.reviewQueue.some(c => c.file === path)) {
+                return;
+            }
+            root.reviewAskPath = path;
+            reviewAskTimer.restart();
+        }
+    }
+
+    /* The Toggl prompt opens a moment after the end: wait for it, and ask
+     * once it's answered */
+    Timer {
+        id: reviewAskTimer
+        interval: 1500
+        onTriggered: {
+            if (togglLogger.promptOpen) {
+                root.reviewAskWaiting = true;
+            } else {
+                root.askReview(root.reviewAskPath);
+            }
+        }
+    }
+
+    Connections {
+        target: togglLogger
+        function onPromptClosed() {
+            if (root.reviewAskWaiting) {
+                root.reviewAskWaiting = false;
+                root.askReview(root.reviewAskPath);
+            }
+        }
+    }
+
+    /* "Card added" note in the corner while watching */
+    Rectangle {
+        id: cardNote
+        z: 50
+        property var card: null
+        anchors {
+            top: parent.top
+            right: parent.right
+            topMargin: 56
+            rightMargin: 24
+        }
+        width: cardNoteRow.implicitWidth + 28
+        height: 44
+        radius: 12
+        color: "#e61b1b1f"
+        border.color: Qt.rgba(1, 1, 1, 0.1)
+        opacity: 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 220 } }
+
+        function show(card) {
+            cardNote.card = card;
+            cardNote.opacity = 1;
+            cardNoteTimer.restart();
+        }
+
+        Timer {
+            id: cardNoteTimer
+            interval: 3000
+            onTriggered: {
+                if (cardNoteHover.hovered) {
+                    cardNoteTimer.restart();
+                } else {
+                    cardNote.opacity = 0;
+                }
+            }
+        }
+        HoverHandler {
+            id: cardNoteHover
+        }
+        Row {
+            id: cardNoteRow
+            anchors.centerIn: parent
+            spacing: 10
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "✓"
+                color: "#46d369"
+                font.pixelSize: 16
+                font.bold: true
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: cardNote.card ? cardNote.card.word : ""
+                color: "white"
+                font.pixelSize: 15
+                font.bold: true
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.reviewHere === 1 ? qsTr("Card added · review after the episode") :
+                      qsTr("Card added · %1 to review after the episode").arg(root.reviewHere)
+                color: "#b8b8bd"
+                font.pixelSize: 13
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Edit now")
+                color: editNowArea.containsMouse ? "white" : "#ff6b6e"
+                font.pixelSize: 13
+                font.bold: true
+                font.underline: editNowArea.containsMouse
+                MouseArea {
+                    id: editNowArea
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        const card = cardNote.card;
+                        cardNote.opacity = 0;
+                        if (card) {
+                            root.openReview(card.id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /* After an episode: review its cards now or later */
+    Dialog {
+        id: reviewAsk
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(460, parent ? parent.width - 40 : 460)
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        padding: 22
+        topPadding: 20
+        header: null
+        footer: null
+        leftInset: 0
+        topInset: 0
+        rightInset: 0
+        bottomInset: 0
+        background: Rectangle {
+            color: "#1b1b1f"
+            radius: 14
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.08)
+        }
+        Overlay.modal: Rectangle {
+            color: "#99000000"
+        }
+        onVisibleChanged: Utils.modalDialogs = Math.max(0, Utils.modalDialogs + (visible ? 1 : -1))
+
+        readonly property var cards: root.reviewQueue.filter(c => c.file === root.reviewAskPath)
+
+        function later() {
+            reviewAsk.close();
+            reviewAsk.resume();
+        }
+        /* Plays again what asking paused */
+        function resume() {
+            if (root.reviewAskPaused) {
+                root.reviewAskPaused = false;
+                root.controller.play();
+            }
+        }
+        function now() {
+            reviewAsk.close();
+            root.openReview("", root.reviewAskPath);
+            if (!root.reviewOpen) {
+                reviewAsk.resume();
+            }
+        }
+        function all() {
+            reviewAsk.close();
+            root.addAllAsIs(root.reviewAskPath);
+            if (!root.reviewOpen) {
+                reviewAsk.resume();
+            }
+        }
+
+        Shortcut {
+            sequences: ["Return", "Enter"]
+            enabled: reviewAsk.opened
+            onActivated: reviewAsk.now()
+        }
+        Shortcut {
+            sequence: "Escape"
+            enabled: reviewAsk.opened
+            onActivated: reviewAsk.later()
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 12
+
+            Label {
+                text: reviewAsk.cards.length === 1 ? qsTr("1 card to review") :
+                      qsTr("%1 cards to review").arg(reviewAsk.cards.length)
+                color: "white"
+                font.pixelSize: 20
+                font.bold: true
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("From %1. They're added to Anki once you've checked them.")
+                          .arg(reviewAsk.cards.length > 0 ? (reviewAsk.cards[0].episode || qsTr("this episode")) : "")
+                color: "#9a9a9f"
+                wrapMode: Text.Wrap
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 6
+                Repeater {
+                    model: reviewAsk.cards
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: askWord.implicitWidth + 20
+                        height: 28
+                        radius: 14
+                        color: "#26262b"
+                        Label {
+                            id: askWord
+                            anchors.centerIn: parent
+                            text: modelData.word
+                            color: "#e6e6e6"
+                            font.pixelSize: 14
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 6
+                spacing: 10
+                AskButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Review now")
+                    pad: "A"
+                    main: true
+                    onClicked: reviewAsk.now()
+                }
+                AskButton {
+                    Layout.fillWidth: true
+                    text: qsTr("Later")
+                    pad: "B"
+                    onClicked: reviewAsk.later()
+                }
+            }
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                text: qsTr("Add all as they are")
+                color: addAllHover.hovered ? "#dddddd" : "#9a9a9f"
+                font.pixelSize: 12
+                font.underline: true
+                HoverHandler { id: addAllHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: reviewAsk.all() }
+            }
+        }
+    }
+
+    /* Button of the review question: white main, outlined other, with the
+     * controller letter */
+    component AskButton: Rectangle {
+        id: askButton
+        property string text: ""
+        property string pad: ""
+        property bool main: false
+        signal clicked()
+        implicitHeight: 42
+        radius: 10
+        color: askButton.main ? (askArea.containsMouse ? "#ffffff" : "#e6e6e6") :
+                                (askArea.containsMouse ? "#2a2a30" : "transparent")
+        border.width: askButton.main ? 0 : 1
+        border.color: "#4a4a50"
+        Row {
+            anchors.centerIn: parent
+            spacing: 8
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 20
+                height: 20
+                radius: 10
+                color: askButton.main ? "#141414" : "#3a3a40"
+                Text {
+                    anchors.centerIn: parent
+                    text: askButton.pad
+                    color: "white"
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: askButton.text
+                color: askButton.main ? "#141414" : "#eeeeee"
+                font.pixelSize: 14
+                font.bold: true
+            }
+        }
+        MouseArea {
+            id: askArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: askButton.clicked()
+        }
+    }
+
 
     YomitanOverlayFeeder {
         player: root
         subtitleItem: subtitleText
         mangaView: mangaView
-        blocked: libraryView.visible || malView.visible || mangaListView.visible ||
+        blocked: libraryView.visible || malView.visible || mangaListView.visible || menu.optionsOpen ||
                  (mangaView.visible && !mangaView.reader.visible) || root.ocrMode
     }
 
@@ -934,6 +1735,14 @@ MpvPlayer {
         function onButtonPressed(name) {
             if (togglLogger.handleGamepad(name))
                 return;
+            /* After an episode: A = review now, B = later */
+            if (reviewAsk.opened) {
+                if (name === "a")
+                    reviewAsk.now();
+                else if (name === "b")
+                    reviewAsk.later();
+                return;
+            }
             /* Library, Anime list and dialogs (manga is left out) */
             if (padNavigator.handle(name))
                 return;
@@ -1004,7 +1813,45 @@ MpvPlayer {
                  definitionPopup.visible ||
                  YomitanOverlay.hover ||
                  YomitanOverlay.popupHover ||
-                 YomitanOverlay.popupOpen
+                 YomitanOverlay.popupOpen ||
+                 root.reviewOpen
+    }
+
+    /* Netflix-style bottom fade behind the controls. It is drawn here,
+     * under the subtitles (not inside PlayerControls, which sits above
+     * them), so it can fade out smoothly over the picture above the
+     * controls without dimming any subtitle line. The bottom 100 px (the
+     * controls) keep the old darkness so icons, title and time stay
+     * readable; above that it eases out to nothing with no edge. Shown and
+     * faded together with the controls. */
+    Rectangle {
+        id: controlsShade
+        readonly property real controlsHeight: controls.height
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+        }
+        height: controlsShade.controlsHeight + 200
+        visible: controls.visible && MementoSettings.searchNetflixControls
+        opacity: controls.opacity
+        /* One smooth curve over the whole height (alpha = 230 * t^2.2,
+         * t = 0 at the top), so there is no edge or band anywhere: clear at
+         * the top, about the old darkness through the controls (old: #40 at
+         * the playbar, #99, #E6 at the bottom) */
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#00000000" }
+            GradientStop { position: 0.1; color: "#01000000" }
+            GradientStop { position: 0.2; color: "#07000000" }
+            GradientStop { position: 0.3; color: "#10000000" }
+            GradientStop { position: 0.4; color: "#1f000000" }
+            GradientStop { position: 0.5; color: "#32000000" }
+            GradientStop { position: 0.6; color: "#4b000000" }
+            GradientStop { position: 0.7; color: "#69000000" }
+            GradientStop { position: 0.8; color: "#8d000000" }
+            GradientStop { position: 0.9; color: "#b6000000" }
+            GradientStop { position: 1.0; color: "#e6000000" }
+        }
     }
 
     SubtitleText {

@@ -308,6 +308,45 @@ Item {
             }
         }
 
+        /* This episode's held cards: click to review them */
+        Rectangle {
+            id: reviewPill
+            visible: root.player.reviewHere > 0
+            width: reviewPillRow.implicitWidth + reviewPillLabel.font.pixelSize * 1.4
+            height: reviewPillLabel.implicitHeight + reviewPillLabel.font.pixelSize * 0.35
+            radius: height / 2
+            color: reviewPillArea.containsMouse ? Qt.rgba(0, 0, 0, 0.65) : Qt.rgba(0, 0, 0, 0.45)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, reviewPillArea.containsMouse ? 0.4 : 0.18)
+
+            Row {
+                id: reviewPillRow
+                anchors.centerIn: parent
+                spacing: reviewPillLabel.font.pixelSize * 0.4
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: reviewPillLabel.font.pixelSize * 0.45
+                    height: width
+                    radius: width / 2
+                    color: "#e5383b"
+                }
+                Label {
+                    id: reviewPillLabel
+                    text: root.player.reviewHere === 1 ? qsTr("1 card to review") :
+                          qsTr("%1 cards to review").arg(root.player.reviewHere)
+                    color: "white"
+                    font.pixelSize: Math.max(13, root.height * 0.028)
+                }
+            }
+            MouseArea {
+                id: reviewPillArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.player.openReview("")
+            }
+        }
+
         Label {
             width: panel.width
             visible: root.showFileName && text.length > 0

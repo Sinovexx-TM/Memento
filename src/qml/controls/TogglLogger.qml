@@ -123,6 +123,12 @@ Item {
 
     /* Called after the prompt closes when it was opened by quitting */
     property bool quitAfterPrompt: false
+    /* Set while a card review has another episode open: that file is
+     * neither counted nor asked about */
+    property bool suspended: false
+    readonly property bool promptOpen: prompt.visible
+    /* The finished-episode prompt was answered or closed */
+    signal promptClosed()
 
     /* Episodes whose prompt was shown but never answered (Log or Skip):
      * saved when the prompt opens, removed when it is answered, so one left
@@ -423,6 +429,10 @@ Item {
         target: root.player.state
 
         function onPathChanged() {
+            if (root.suspended) {
+                root.lastPos = -1;
+                return;
+            }
             const next = root.player.state.path ?? "";
             /* Video unloaded on going to the Library: keep this episode's
              * watch time; it's asked about when another file opens (or on
@@ -446,7 +456,7 @@ Item {
         }
 
         function onTimePositionChanged() {
-            if (prompt.pendingReset) {
+            if (prompt.pendingReset || root.suspended) {
                 return;
             }
             const pos = root.player.state.timePosition;
@@ -742,7 +752,9 @@ Item {
             /* Working through the waiting list: the next one */
             if (prompt.fromWaiting && root.waitingCount > 0) {
                 Qt.callLater(root.openWaiting);
+                return;
             }
+            root.promptClosed();
         }
 
         Connections {

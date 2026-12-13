@@ -12,6 +12,11 @@ ApplicationWindow {
     visibility: Window.Windowed
     color: "black"
 
+    /* One accent colour everywhere: every standard control (switches,
+     * check boxes, sliders, default buttons) is red instead of Windows blue */
+    palette.accent: "#e50914"
+    palette.highlight: "#e50914"
+
     /* Offer to log the episode to Toggl before quitting (once) */
     onClosing: function(close) {
         player.watchTracker.flush();
@@ -179,7 +184,11 @@ ApplicationWindow {
                     MementoSettings.recentFilesAdd(player.state.path);
                 }
 
-                player.controller.play();
+                /* A card review opens files paused, at the card */
+                if (!player.reviewLoading)
+                {
+                    player.controller.play();
+                }
             }
             onAuxiliarySearchRequested: function(text) {
                 MementoSettings.windowSearch = true;

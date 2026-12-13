@@ -25,19 +25,9 @@ Rectangle {
         acceptedButtons: Qt.AllButtons
     }
 
-    /* Dark gradient behind the Netflix controls. It starts at the red playbar
-     * and never reaches above it: the controls are drawn over the subtitles,
-     * so anything taller darkened them. */
-    Rectangle {
-        visible: root.netflix
-        anchors.fill: parent
-        z: -1
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#40000000" }
-            GradientStop { position: 0.4; color: "#99000000" }
-            GradientStop { position: 1.0; color: "#E6000000" }
-        }
-    }
+    /* The dark fade behind the Netflix controls is drawn by Player.qml
+     * (controlsShade), under the subtitles, so it can reach above the
+     * controls without dimming them */
 
     PlayerControlsNetflix {
         id: netflixContent

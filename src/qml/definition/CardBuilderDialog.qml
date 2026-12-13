@@ -13,6 +13,26 @@ import Ripose.Memento
 Dialog {
     id: root
 
+    /* Fork: reviewing held cards. queueCards = the cards of this review
+     * (list on the left), queueIndex = the one shown. The card isn't in
+     * Anki yet: Enter saves it (the caller adds it), Del drops it, Esc
+     * ends the review and the rest keep waiting. */
+    property var queueCards: null
+    property int queueIndex: -1
+    readonly property bool queueMode: root.queueCards !== null
+    signal reviewBare()
+    signal reviewDelete()
+    signal reviewSelect(string id)
+    signal reviewClose()
+
+    function queueStep(step) {
+        if (!root.queueMode || root.queueCards.length < 2) {
+            return;
+        }
+        const next = (root.queueIndex + step + root.queueCards.length) % root.queueCards.length;
+        root.reviewSelect(root.queueCards[next].id);
+    }
+
     /* Waveform bars asked from the backend */
     readonly property int bins: 480
 
@@ -526,14 +546,26 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
-    width: Math.min(760, parent.width - 40)
+    width: Math.min(root.queueMode ? 980 : 760, parent.width - 40)
     padding: 20
     topPadding: 18
     /* Esc and Enter are handled below */
     closePolicy: Popup.NoAutoClose
 
-    onAccepted: AnkiClient.setCardBuilderOverride(root.editing ? sentenceArea.text : root.joinedText(),
-                                                  root.selStart, root.selEnd)
+    /* Set when the card is accepted: its text, and the line(s) that were
+     * showing when the builder opened (a held card's sentence field is
+     * matched against them before it goes to Anki) */
+    property string acceptedText: ""
+    property string originalText: ""
+    onAccepted: {
+        root.acceptedText = root.editing ? sentenceArea.text : root.joinedText();
+        const original = [];
+        for (let i = root.origFirst; i >= 0 && i <= root.origLast; ++i) {
+            original.push(root.lineText(i));
+        }
+        root.originalText = original.join("\n");
+        AnkiClient.setCardBuilderOverride(root.acceptedText, root.selStart, root.selEnd);
+    }
     onRejected: AnkiClient.clearCardBuilderOverride()
     /* Counted by visibility, which is always balanced (aboutToShow/closed
      * can get out of step and leave the overlay hidden for good) */
@@ -547,7 +579,7 @@ Dialog {
 
     /* Yomitan overlay: the card already exists, so the red button deletes
      * it; Memento's own popup: nothing is added yet, so it just cancels */
-    readonly property bool cardExists: root.term === null
+    readonly property bool cardExists: root.term === null && !root.queueMode
 
     Shortcut {
         sequence: "Escape"
@@ -557,6 +589,8 @@ Dialog {
         onActivated: {
             if (root.editing) {
                 root.editing = false;
+            } else if (root.queueMode) {
+                root.reviewClose();
             } else if (root.cardExists) {
                 root.deleteCard();
             } else {
@@ -568,6 +602,22 @@ Dialog {
         sequences: ["Return", "Enter"]
         enabled: root.opened && !root.editing && !root.loading && !root.deleting
         onActivated: root.accept()
+    }
+    /* Review: Del drops the card, up/down move through the list */
+    Shortcut {
+        sequence: "Delete"
+        enabled: root.opened && root.queueMode && !root.editing
+        onActivated: root.reviewDelete()
+    }
+    Shortcut {
+        sequence: "Up"
+        enabled: root.opened && root.queueMode && !root.editing
+        onActivated: root.queueStep(-1)
+    }
+    Shortcut {
+        sequence: "Down"
+        enabled: root.opened && root.queueMode && !root.editing
+        onActivated: root.queueStep(1)
     }
 
     Overlay.modal: Rectangle {
@@ -658,7 +708,110 @@ Dialog {
         }
     }
 
-    contentItem: ColumnLayout {
+    contentItem: RowLayout {
+        spacing: 18
+
+    /* Review: the cards of this review */
+    Rectangle {
+        visible: root.queueMode
+        Layout.preferredWidth: 200
+        Layout.fillHeight: true
+        radius: 10
+        color: "#141417"
+
+        ColumnLayout {
+            anchors {
+                fill: parent
+                margins: 8
+            }
+            spacing: 4
+
+            Label {
+                Layout.leftMargin: 6
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                text: root.queueMode ? (root.queueCards.length === 1 ? qsTr("1 CARD TO REVIEW") :
+                                        qsTr("%1 CARDS TO REVIEW").arg(root.queueCards.length)) : ""
+                color: "#9a9a9f"
+                font.pixelSize: 11
+                font.letterSpacing: 1
+            }
+
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                spacing: 2
+                model: root.queueMode ? root.queueCards : []
+                currentIndex: root.queueIndex
+                delegate: Rectangle {
+                    id: queueRow
+                    required property var modelData
+                    required property int index
+                    readonly property bool current: queueRow.index === root.queueIndex
+                    width: ListView.view.width
+                    height: 46
+                    radius: 8
+                    color: queueRow.current ? "#2a2a30" : (queueArea.containsMouse ? "#1f1f24" : "transparent")
+                    Rectangle {
+                        visible: queueRow.current
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 3
+                        height: 22
+                        radius: 1.5
+                        color: root.accent
+                    }
+                    Column {
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            verticalCenter: parent.verticalCenter
+                            leftMargin: 12
+                            rightMargin: 8
+                        }
+                        Label {
+                            width: parent.width
+                            text: queueRow.modelData.word
+                            color: queueRow.current ? "white" : "#d6d6db"
+                            font.pixelSize: 15
+                            font.bold: queueRow.current
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            width: parent.width
+                            text: queueRow.modelData.episode || ""
+                            color: "#7d7d83"
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
+                    }
+                    MouseArea {
+                        id: queueArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (!queueRow.current) {
+                                root.reviewSelect(queueRow.modelData.id);
+                            }
+                        }
+                    }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                Layout.margins: 6
+                text: qsTr("↑ ↓ switch · Esc finish later")
+                color: "#6e6e74"
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
+            }
+        }
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
         spacing: 10
 
         /* The word, its reading, "New card" */
@@ -683,7 +836,8 @@ Dialog {
             }
             Item { Layout.fillWidth: true }
             Label {
-                text: qsTr("NEW CARD")
+                text: root.queueMode ? qsTr("CARD %1 OF %2").arg(root.queueIndex + 1).arg(root.queueCards.length) :
+                                       qsTr("NEW CARD")
                 color: "#9a9a9f"
                 font.pixelSize: 11
                 font.letterSpacing: 1
@@ -1014,31 +1168,47 @@ Dialog {
 
             BigButton {
                 Layout.fillWidth: true
-                text: qsTr("Add to Anki")
+                text: root.queueMode ? (root.queueCards.length > 1 ? qsTr("Add to Anki & next") : qsTr("Add to Anki")) :
+                                       qsTr("Add to Anki")
                 fill: root.addColor
                 keyHint: root.editing ? "" : qsTr("Enter")
                 enabled: !root.loading && !root.deleting
                 onClicked: root.accept()
             }
             BigButton {
-                text: root.cardExists ? qsTr("Delete card") : qsTr("Cancel")
+                text: root.queueMode ? qsTr("Delete card") :
+                      root.cardExists ? qsTr("Delete card") : qsTr("Cancel")
                 fill: root.cancelColor
-                outline: !root.cardExists
-                keyHint: root.editing ? "" : qsTr("Esc")
+                outline: !root.cardExists && !root.queueMode
+                keyHint: root.editing ? "" : (root.queueMode ? qsTr("Del") : qsTr("Esc"))
                 enabled: !root.deleting
-                onClicked: root.cardExists ? root.deleteCard() : root.reject()
+                onClicked: root.queueMode ? root.reviewDelete() :
+                           root.cardExists ? root.deleteCard() : root.reject()
             }
         }
 
         Label {
             Layout.alignment: Qt.AlignRight
-            visible: root.cardExists
-            text: qsTr("Keep it without sentence / audio / picture")
+            visible: root.cardExists || root.queueMode
+            text: root.queueMode ? qsTr("Add it without sentence / audio / picture") :
+                                   qsTr("Keep it without sentence / audio / picture")
             color: keepHover.hovered ? "#dddddd" : "#9a9a9f"
             font.pixelSize: 12
             font.underline: true
             HoverHandler { id: keepHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: if (!root.deleting) root.reject() }
+            TapHandler {
+                onTapped: {
+                    if (root.deleting) {
+                        return;
+                    }
+                    if (root.queueMode) {
+                        root.reviewBare();
+                    } else {
+                        root.reject();
+                    }
+                }
+            }
         }
+    }
     }
 }

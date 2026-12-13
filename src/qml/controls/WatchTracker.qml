@@ -25,6 +25,12 @@ Item {
     property real endPoint: -1
     property double lastEndCheck: 0
     property bool resumePending: false
+    /* Set while a card review has another episode open: nothing is saved
+     * and no resume seek happens */
+    property bool suspended: false
+
+    /* The episode reached its end (once per opening) */
+    signal finished(string path)
 
     function isLocal(path) {
         return path.length > 0 && !/^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(path.replace(/^file:/i, ""));
@@ -41,11 +47,12 @@ Item {
         if (root.endPoint > 0 && root.pos >= root.endPoint - 1) {
             root.done = true;
             root.flush();
+            root.finished(root.path);
         }
     }
 
     function flush() {
-        if (!root.isLocal(root.path)) {
+        if (root.suspended || !root.isLocal(root.path)) {
             return;
         }
         /* A file opened and closed straight away is not "started" */
@@ -90,6 +97,10 @@ Item {
         function onTimePositionChanged() {
             const pos = root.player.state.timePosition;
             if (!(pos >= 0)) {
+                return;
+            }
+            if (root.suspended) {
+                root.resumePending = false;
                 return;
             }
             /* Opened outside the Library (Explorer, drag and drop): resume

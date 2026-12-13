@@ -12,7 +12,11 @@
  *   Memento -> overlay: window {x,y,w,h,visible}, text {blocks}, debug {on},
  *                       openSettings, quit
  *   overlay -> Memento: ready {extension}, hover {on}, popup {open},
- *                       noteAdded {time, fields}, log {message}
+ *                       noteAdded {time, fields[, held, note]}, log {message}
+ *
+ * Cards from subtitles are held (review later): Yomitan's addNote never
+ * reaches Anki; it gets a made-up success from heldServer and Memento gets
+ * the whole note (held: true) to add once it's reviewed.
  *
  * Yomitan runs as a separate program (GPL-3); nothing of it is copied here.
  */
@@ -52,6 +56,8 @@ let ignoring = true;            /* click-through state */
 let popupOpen = false;
 let lastCursor = '';
 let lastHiddenWhy = '';
+/* The last text Memento sent was subtitles (manga sends no font) */
+let subtitleText = false;
 
 function send(obj) {
     if (socket && !socket.destroyed) {
@@ -373,6 +379,9 @@ function handleMessage(msg) {
         applyWindow();
         break;
     case 'text':
+        if (Array.isArray(msg.blocks) && msg.blocks.length > 0) {
+            subtitleText = typeof msg.font === 'string' && msg.font.length > 0 && !msg.font.startsWith('hidden: ');
+        }
         if (typeof msg.font === 'string' && msg.font.startsWith('hidden: ') && msg.font !== lastHiddenWhy) {
             writeLog('Memento: ' + msg.font);
         }
@@ -495,20 +504,64 @@ function addedNotes(body) {
     return [];
 }
 
+/* Answers held addNote requests with a made-up note id, so Yomitan shows
+ * the card as added. Only reached through the redirect below, which passes
+ * the request's AnkiConnect API version: up to version 4 AnkiConnect answers
+ * with the bare result (Yomitan asks for version 2 and reads any object with
+ * an "error" key as a failure), from version 5 with {result, error}. */
+let heldPort = 0;
+let heldId = Date.now();
+const heldServer = http.createServer((req, res) => {
+    req.on('data', () => { });
+    req.on('end', () => {
+        const headers = {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Headers': '*',
+            'Access-Control-Allow-Methods': 'POST, GET, OPTIONS'
+        };
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204, headers);
+            res.end();
+            return;
+        }
+        const version = Number(new URL(req.url, 'http://127.0.0.1').searchParams.get('v')) || 0;
+        const id = ++heldId;
+        res.writeHead(200, headers);
+        res.end(JSON.stringify(version >= 5 ? { result: id, error: null } : id));
+    });
+});
+heldServer.on('error', e => {
+    heldPort = 0;
+    writeLog('Hold server failed: ' + e.message);
+});
+heldServer.listen(0, '127.0.0.1', () => {
+    heldPort = heldServer.address().port;
+});
+
 function watchAnki() {
     const filter = { urls: ['http://*/*', 'https://*/*'] };
     session.defaultSession.webRequest.onBeforeRequest(filter, (details, callback) => {
         if (!/127\.0\.0\.1:8765|localhost:8765/.test(details.url)) {
             writeLog('Request ' + details.method + ' ' + details.url.slice(0, 120));
         }
-        if (details.method === 'POST') {
+        if (details.method === 'POST' && /127\.0\.0\.1:8765|localhost:8765/.test(details.url)) {
             const body = readBody(details);
             if (body && body.action && body.action !== 'version') {
                 writeLog('AnkiConnect ' + body.action);
             }
             const notes = addedNotes(body);
             if (notes.length > 0) {
-                pendingNotes.set(details.id, { time: Date.now(), notes });
+                /* One card from subtitles: hold it for Memento's review */
+                const hold = subtitleText && heldPort > 0 && socket && !socket.destroyed &&
+                             body.action === 'addNote' && notes.length === 1;
+                pendingNotes.set(details.id, { time: Date.now(), notes, held: hold });
+                if (hold) {
+                    writeLog('Card held for review');
+                    const version = Number(body.version) || 0;
+                    callback({ redirectURL: 'http://127.0.0.1:' + heldPort + '/held?v=' + version });
+                    return;
+                }
             }
         }
         callback({});
@@ -538,13 +591,18 @@ function watchAnki() {
                 }).catch(e => writeLog('Mined word not sent: ' + e.message));
             }
         }
-        send({
+        const message = {
             type: 'noteAdded',
             time: pending.time,
             deck: note.deckName || '',
             model: note.modelName || '',
             fields: note.fields || {}
-        });
+        };
+        if (pending.held) {
+            message.held = true;
+            message.note = note;
+        }
+        send(message);
     });
     session.defaultSession.webRequest.onErrorOccurred(filter, details => {
         writeLog('Request failed: ' + details.error + ' ' + details.url.slice(0, 120));
@@ -704,6 +762,11 @@ function repaintOverlay() {
 app.whenReady().then(async () => {
     writeLog(`Overlay start, Electron ${process.versions.electron}, port ${port}`);
     highlightConfig = readHighlightConfig();
+    /* Start the helper now, not at the first subtitle: Memento also asks it
+     * for the known % of manga volumes and the pause screen */
+    if (highlightConfig) {
+        highlight([]).then(r => writeLog(r ? 'Highlight helper ready' : 'Highlight helper not available'));
+    }
     /* Yomitan's background (service worker) console */
     try {
         session.defaultSession.serviceWorkers.on('console-message', (_e, d) => {

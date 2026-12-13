@@ -8,12 +8,26 @@ import Ripose.Memento
 MenuBar {
     id: root
 
-    /* Opens the options window (also used by the Library screen) */
+    /* Opens the settings page (also used by the Library screen), with a
+     * still of the video for the subtitle preview */
     function openOptions() {
+        if (optionsWindow.opened) {
+            return;
+        }
+        let frame = "";
+        if ((root.player.state.path ?? "").length > 0 && root.player.controller) {
+            const file = root.player.controller.tempScreenshot(false);
+            if (file && file.length > 0) {
+                frame = "file:///" + file.replace(/\\/g, "/").replace(/^\/+/, "");
+            }
+        }
+        optionsWindow.frame = frame;
         optionsWindow.show();
-        optionsWindow.raise();
         optionsWindow.requestActivate();
     }
+
+    /* Settings page open (the subtitle lookup layer stays hidden then) */
+    readonly property bool optionsOpen: optionsWindow.visible
 
     required property MpvPlayer player
 
@@ -628,7 +642,7 @@ MenuBar {
         Action {
             text: qsTr("&Options")
             shortcut: "Ctrl+,"
-            onTriggered: optionsWindow.show()
+            onTriggered: root.openOptions()
         }
 
         Action {

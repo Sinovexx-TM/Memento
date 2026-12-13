@@ -560,6 +560,45 @@ Rectangle {
             Layout.fillWidth: true
         }
 
+
+        /* Held cards waiting to be reviewed */
+        Rectangle {
+            id: reviewBadge
+            signal clicked()
+            visible: root.player.reviewCount > 0
+            implicitWidth: reviewBadgeRow.implicitWidth + 24
+            implicitHeight: 34
+            radius: 17
+            color: reviewBadgeArea.containsMouse ? "#3a3a3f" : "#222222"
+            onClicked: root.player.openReview("")
+            Row {
+                id: reviewBadgeRow
+                anchors.centerIn: parent
+                spacing: 8
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 8
+                    height: 8
+                    radius: 4
+                    color: "#e5383b"
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.player.reviewCount === 1 ? qsTr("1 card to review") :
+                          qsTr("%1 cards to review").arg(root.player.reviewCount)
+                    color: "#eeeeee"
+                    font.pixelSize: 13
+                }
+            }
+            MouseArea {
+                id: reviewBadgeArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: reviewBadge.clicked()
+            }
+        }
+
         /* Actions as icons */
         HeaderIcon {
             glyph: "\uD83D\uDDC0"
