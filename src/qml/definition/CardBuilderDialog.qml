@@ -525,10 +525,13 @@ Dialog {
             Layout.fillWidth: true
             spacing: 10
             Label {
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
                 text: root.headword()
                 color: "white"
                 font.pixelSize: 26
                 font.weight: Font.DemiBold
+                elide: Text.ElideRight
             }
             Label {
                 Layout.alignment: Qt.AlignBaseline
@@ -825,12 +828,12 @@ Dialog {
             spacing: 6
 
             PillButton {
-                text: qsTr("▶ Selection")
+                text: qsTr("▶ Play Selected Range")
                 enabled: !root.loading && root.clipUrl.length > 0
                 onClicked: root.playRange()
             }
             PillButton {
-                text: qsTr("▶ Full")
+                text: qsTr("▶ Play Full Clip")
                 enabled: !root.loading && root.clipUrl.length > 0
                 onClicked: root.playFull()
             }

@@ -361,6 +361,31 @@ Rectangle {
         }
     }
 
+    /* Play triangle with rounded corners (the ▶ character is too sharp) */
+    component PlayGlyph: Canvas {
+        id: glyph
+        property color fill: "white"
+        onFillChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        onPaint: {
+            const ctx = getContext("2d");
+            const r = Math.min(width, height) * 0.16;
+            ctx.reset();
+            ctx.fillStyle = glyph.fill;
+            ctx.strokeStyle = glyph.fill;
+            ctx.lineJoin = "round";
+            ctx.lineWidth = 2 * r;
+            ctx.beginPath();
+            ctx.moveTo(r, r);
+            ctx.lineTo(width - r, height / 2);
+            ctx.lineTo(r, height - r);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        }
+    }
+
     /* Header tab (Anime / Manga / Anime list): white when it's this page */
     component HeaderTab: Rectangle {
         id: tab
@@ -726,17 +751,16 @@ Rectangle {
                                 rightMargin: 12
                                 bottomMargin: 14
                             }
-                            width: 46
-                            height: 46
-                            radius: 23
-                            color: playArea.containsMouse ? "#ff5052" : root.accent
+                            width: 50
+                            height: 50
+                            radius: 25
+                            color: playArea.containsMouse ? "#ff1f2a" : "#e50914"
 
-                            Text {
+                            PlayGlyph {
                                 anchors.centerIn: parent
                                 anchors.horizontalCenterOffset: 2
-                                text: "▶"
-                                color: "white"
-                                font.pixelSize: 16
+                                width: 18
+                                height: 20
                             }
 
                             MouseArea {
@@ -1003,10 +1027,11 @@ Rectangle {
                             active: true
                             fontSize: 15
                             implicitHeight: 44
+                            playIcon: true
                             text: root.current && root.current.next ?
                                       (root.current.resume ?
-                                           qsTr("▶  Resume %1 at %2").arg(root.current.next.short).arg(Library.formatTime(root.current.next.pos)) :
-                                           qsTr("▶  Play %1").arg(root.current.next.short)) : ""
+                                           qsTr("Resume %1 at %2").arg(root.current.next.short).arg(Library.formatTime(root.current.next.pos)) :
+                                           qsTr("Play %1").arg(root.current.next.short)) : ""
                             onClicked: root.play(root.current.next, false)
                         }
 

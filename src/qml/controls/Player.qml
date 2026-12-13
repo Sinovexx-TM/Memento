@@ -329,11 +329,28 @@ MpvPlayer {
         root.fillNoteNow(time);
     }
 
+    /* The word of a card Yomitan added: a field named like a word field
+     * first (not Expression: on Japanese miners that's the sentence), else
+     * the first short field that isn't audio or a picture */
     function headwordOf(fields) {
+        const clean = v => String(v ?? "").replace(/\[sound:[^\]]*\]/g, "")
+                                          .replace(/<[^>]*>/g, "").trim();
+        const preferred = ["word", "vocab", "vocabulary", "term", "target", "front", "key"];
+        for (const want of preferred)
+        {
+            for (const name in fields)
+            {
+                const value = clean(fields[name]);
+                if (name.toLowerCase() === want && value.length > 0)
+                {
+                    return value;
+                }
+            }
+        }
         for (const name in fields)
         {
-            const value = String(fields[name]).replace(/<[^>]*>/g, "").trim();
-            if (value.length > 0)
+            const value = clean(fields[name]);
+            if (value.length > 0 && value.length <= 20)
             {
                 return value;
             }
