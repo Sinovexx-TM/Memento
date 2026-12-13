@@ -4,6 +4,6 @@ import Ripose.Memento
 Rectangle {
     id: root
 
-    color: Features.isUnix ? MementoPalette.border : MementoPalette.mid
+    color: "#26262b"
     height: 1
 }

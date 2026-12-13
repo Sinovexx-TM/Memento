@@ -10,6 +10,88 @@ Page {
     property int preferredWidth: 600
     property int groupSpacing: 10
 
+    /* A still of the video for the subtitle preview, or "" */
+    property string previewFrame: ""
+
+    /* A setting as a slider, the value in plain words on the right */
+    component ValueSlider: RowLayout {
+        id: valueSlider
+        property string text: ""
+        property string hint: ""
+        property alias from: slider.from
+        property alias to: slider.to
+        /* Values are rounded to this (the slider itself has no steps, or
+         * the Windows style draws a tick for every one) */
+        property real stepSize: 0
+        property real value: 0
+        property string shown: ""
+        signal moved(real value)
+        spacing: 12
+
+        ColumnLayout {
+            Layout.preferredWidth: 190
+            spacing: 0
+            Label {
+                text: valueSlider.text
+            }
+            Label {
+                visible: valueSlider.hint.length > 0
+                text: valueSlider.hint
+                color: "#8a8a90"
+                font.pixelSize: 11
+            }
+        }
+        Slider {
+            id: slider
+            Layout.fillWidth: true
+            value: valueSlider.value
+            onMoved: {
+                const step = valueSlider.stepSize;
+                const v = step > 0 ? Math.round(slider.value / step) * step : slider.value;
+                valueSlider.moved(Math.round(v * 10000) / 10000);
+            }
+        }
+        Label {
+            Layout.preferredWidth: 60
+            horizontalAlignment: Text.AlignRight
+            text: valueSlider.shown
+            font.bold: true
+        }
+    }
+
+    /* A colour you can click, its name under it */
+    component Swatch: ColumnLayout {
+        id: swatchItem
+        property string text: ""
+        property color swatch: "white"
+        signal clicked()
+        spacing: 3
+        Rectangle {
+            Layout.alignment: Qt.AlignHCenter
+            width: 30
+            height: 30
+            radius: 15
+            color: swatchItem.swatch
+            border.color: swatchArea.containsMouse ? "#ffffff" : "#55555c"
+            border.width: 2
+            MouseArea {
+                id: swatchArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: swatchItem.clicked()
+            }
+        }
+        Label {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: 70
+            horizontalAlignment: Text.AlignHCenter
+            text: swatchItem.text
+            color: "#a8a8ae"
+            font.pixelSize: 11
+        }
+    }
+
     footer: ColumnLayout {
         spacing: 0
 
@@ -95,6 +177,80 @@ Page {
                     anchors.fill: parent
                     spacing: root.groupSpacing
 
+                    /* Preview at the top, at the real proportions: a 16:9
+                     * frame (a still of the video when one is open) with the
+                     * subtitle sized and placed as in the player */
+                    Rectangle {
+                        id: preview
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.round(width * 9 / 16)
+                        radius: 10
+                        clip: true
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "#3b4a5c" }
+                            GradientStop { position: 1.0; color: "#151a22" }
+                        }
+
+                        /* How much smaller than the window the preview is */
+                        readonly property real ratio: height / Math.max(1, root.Window.height > 0 ? root.Window.height : 800)
+
+                        Image {
+                            anchors.fill: parent
+                            source: root.previewFrame
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            visible: status === Image.Ready
+                        }
+
+                        StrokeLabel {
+                            id: subtitleExampleLabel
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: preview.height * MementoSettings.interfaceSubtitleOffset
+
+                            font.family: MementoSettings.interfaceSubtitleFont.family
+                            font.bold: MementoSettings.interfaceSubtitleFont.bold
+                            font.italic: MementoSettings.interfaceSubtitleFont.italic
+                            font.underline: MementoSettings.interfaceSubtitleFont.underline
+                            font.pixelSize: Math.max(4, preview.height * MementoSettings.interfaceSubtitleScale)
+                            font.weight: MementoSettings.interfaceSubtitleFont.weight
+                            font.overline: MementoSettings.interfaceSubtitleFont.overline
+                            font.strikeout: MementoSettings.interfaceSubtitleFont.strikeout
+                            font.letterSpacing: MementoSettings.interfaceSubtitleFont.letterSpacing
+                            font.wordSpacing: MementoSettings.interfaceSubtitleFont.wordSpacing
+                            font.kerning: MementoSettings.interfaceSubtitleFont.kerning
+                            font.preferShaping: MementoSettings.interfaceSubtitleFont.preferShaping
+                            font.hintingPreference: MementoSettings.interfaceSubtitleFont.hintingPreference
+                            font.styleName: MementoSettings.interfaceSubtitleFont.styleName
+
+                            color: MementoSettings.interfaceSubtitleColor
+                            background: MementoSettings.interfaceSubtitleBackground
+                            stroke: MementoSettings.interfaceSubtitleStrokeColor
+                            strokeSize: MementoSettings.interfaceSubtitleStroke * preview.ratio
+                            lineSpacing: MementoSettings.interfaceSubtitleLineSpacing * preview.ratio
+                            text: "メメントを使って\nありがとうございます"
+                        }
+
+                        Label {
+                            anchors {
+                                left: parent.left
+                                top: parent.top
+                                margins: 10
+                            }
+                            text: qsTr("Preview")
+                            color: "#ccffffff"
+                            font.pixelSize: 11
+                            background: Rectangle {
+                                color: "#99000000"
+                                radius: 4
+                            }
+                            leftPadding: 6
+                            rightPadding: 6
+                            topPadding: 2
+                            bottomPadding: 2
+                        }
+                    }
+
                     RowLayout {
                         Label {
                             Layout.fillWidth: true
@@ -160,109 +316,107 @@ Page {
                         Layout.fillWidth: true
                     }
 
-                    RowLayout {
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignLeft
-                            text: qsTr("Line spacing")
-                        }
-                        TextField {
-                            Layout.alignment: Qt.AlignRight
-                            Layout.preferredWidth: 100
-                            validator: DoubleValidator { }
-                            placeholderText: qsTr("Pixels")
-                            text: MementoSettings.interfaceSubtitleLineSpacing
-                            onEditingFinished: MementoSettings.interfaceSubtitleLineSpacing = text
-                        }
+                    ValueSlider {
+                        Layout.fillWidth: true
+                        text: qsTr("Size")
+                        hint: qsTr("share of the window height")
+                        from: 0.01
+                        to: Math.max(0.15, MementoSettings.interfaceSubtitleScale)
+                        stepSize: 0.0025
+                        value: MementoSettings.interfaceSubtitleScale
+                        shown: (Math.round(value * 1000) / 10) + " %"
+                        onMoved: v => MementoSettings.interfaceSubtitleScale = v
                     }
 
                     SettingsBoxSeparator {
                         Layout.fillWidth: true
                     }
 
-                    RowLayout {
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignLeft
-                            text: qsTr("Line height as a percentage of window height")
-                        }
-                        TextField {
-                            Layout.alignment: Qt.AlignRight
-                            Layout.preferredWidth: 100
-                            validator: DoubleValidator {
-                                bottom: 0.001
-                                top: 1.0
-                            }
-                            placeholderText: qsTr("Percent")
-                            text: MementoSettings.interfaceSubtitleScale
-                            onEditingFinished: MementoSettings.interfaceSubtitleScale = text
-                        }
+                    ValueSlider {
+                        Layout.fillWidth: true
+                        text: qsTr("Distance from the bottom")
+                        hint: qsTr("share of the window height")
+                        from: 0
+                        to: Math.max(0.3, MementoSettings.interfaceSubtitleOffset)
+                        stepSize: 0.0025
+                        value: MementoSettings.interfaceSubtitleOffset
+                        shown: (Math.round(value * 1000) / 10) + " %"
+                        onMoved: v => MementoSettings.interfaceSubtitleOffset = v
                     }
 
                     SettingsBoxSeparator {
                         Layout.fillWidth: true
                     }
 
-                    RowLayout {
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignLeft
-                            text: qsTr("Bottom offset as a percentage of window height")
-                        }
-                        TextField {
-                            Layout.alignment: Qt.AlignRight
-                            Layout.preferredWidth: 100
-                            validator: DoubleValidator {
-                                bottom: 0.0
-                                top: 1.0
-                            }
-                            placeholderText: qsTr("Percent")
-                            text: MementoSettings.interfaceSubtitleOffset
-                            onEditingFinished: MementoSettings.interfaceSubtitleOffset = text
-                        }
+                    ValueSlider {
+                        Layout.fillWidth: true
+                        text: qsTr("Line spacing")
+                        from: Math.min(0, MementoSettings.interfaceSubtitleLineSpacing)
+                        to: Math.max(40, MementoSettings.interfaceSubtitleLineSpacing)
+                        stepSize: 1
+                        value: MementoSettings.interfaceSubtitleLineSpacing
+                        shown: Math.round(value) + " px"
+                        onMoved: v => MementoSettings.interfaceSubtitleLineSpacing = v
                     }
 
                     SettingsBoxSeparator {
                         Layout.fillWidth: true
                     }
 
-                    RowLayout {
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignLeft
-                            text: qsTr("Stroke size")
-                        }
-                        TextField {
-                            Layout.alignment: Qt.AlignRight
-                            Layout.preferredWidth: 100
-                            validator: DoubleValidator {
-                                bottom: 0.0
-                                top: 1000.0
-                            }
-                            placeholderText: qsTr("Pixels")
-                            text: MementoSettings.interfaceSubtitleStroke
-                            onEditingFinished: MementoSettings.interfaceSubtitleStroke = text
-                        }
+                    ValueSlider {
+                        Layout.fillWidth: true
+                        text: qsTr("Outline")
+                        from: 0
+                        to: Math.max(30, MementoSettings.interfaceSubtitleStroke)
+                        stepSize: 0.5
+                        value: MementoSettings.interfaceSubtitleStroke
+                        shown: (Math.round(value * 10) / 10) + " px"
+                        onMoved: v => MementoSettings.interfaceSubtitleStroke = v
+                    }
+
+                    SettingsBoxSeparator {
+                        Layout.fillWidth: true
+                        visible: Features.mecab
+                    }
+
+                    ValueSlider {
+                        Layout.fillWidth: true
+                        visible: Features.mecab
+                        text: qsTr("Furigana size")
+                        hint: qsTr("compared with the subtitle")
+                        from: Math.min(0.1, MementoSettings.interfaceSubtitleFuriganaRatio)
+                        to: 1.0
+                        stepSize: 0.05
+                        value: MementoSettings.interfaceSubtitleFuriganaRatio
+                        shown: Math.round(value * 100) + " %"
+                        onMoved: v => MementoSettings.interfaceSubtitleFuriganaRatio = v
                     }
 
                     SettingsBoxSeparator {
                         Layout.fillWidth: true
                     }
 
+                    /* Colours as swatches in one row */
                     RowLayout {
                         Label {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignLeft
-                            text: qsTr("Text color")
+                            text: qsTr("Colours")
                         }
-                        Button {
-                            Layout.alignment: Qt.AlignRight
-                            Layout.preferredWidth: 50
-                            contentItem: Rectangle {
-                                color: MementoSettings.interfaceSubtitleColor
-                                radius: 10
-                            }
+                        Swatch {
+                            text: qsTr("text")
+                            swatch: MementoSettings.interfaceSubtitleColor
                             onClicked: textColorDialog.open()
+                        }
+                        Swatch {
+                            text: qsTr("outline")
+                            swatch: MementoSettings.interfaceSubtitleStrokeColor
+                            onClicked: textStrokeDialog.open()
+                        }
+                        Swatch {
+                            text: qsTr("background")
+                            swatch: MementoSettings.interfaceSubtitleBackground
+                            onClicked: textBackgroundDialog.open()
                         }
                         ColorDialog {
                             id: textColorDialog
@@ -271,54 +425,12 @@ Page {
                             selectedColor: MementoSettings.interfaceSubtitleColor
                             onAccepted: MementoSettings.interfaceSubtitleColor = selectedColor
                         }
-                    }
-
-                    SettingsBoxSeparator {
-                        Layout.fillWidth: true
-                    }
-
-                    RowLayout {
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignLeft
-                            text: qsTr("Background color")
-                        }
-                        Button {
-                            Layout.alignment: Qt.AlignRight
-                            Layout.preferredWidth: 50
-                            contentItem: Rectangle {
-                                color: MementoSettings.interfaceSubtitleBackground
-                                radius: 10
-                            }
-                            onClicked: textBackgroundDialog.open()
-                        }
                         ColorDialog {
                             id: textBackgroundDialog
                             title: qsTr("Select Subtitle Background Color")
                             options: ColorDialog.ShowAlphaChannel
                             selectedColor: MementoSettings.interfaceSubtitleBackground
                             onAccepted: MementoSettings.interfaceSubtitleBackground = selectedColor
-                        }
-                    }
-
-                    SettingsBoxSeparator {
-                        Layout.fillWidth: true
-                    }
-
-                    RowLayout {
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignLeft
-                            text: qsTr("Stroke color")
-                        }
-                        Button {
-                            Layout.alignment: Qt.AlignRight
-                            Layout.preferredWidth: 50
-                            contentItem: Rectangle {
-                                color: MementoSettings.interfaceSubtitleStrokeColor
-                                radius: 10
-                            }
-                            onClicked: textStrokeDialog.open()
                         }
                         ColorDialog {
                             id: textStrokeDialog
@@ -327,63 +439,6 @@ Page {
                             selectedColor: MementoSettings.interfaceSubtitleStrokeColor
                             onAccepted: MementoSettings.interfaceSubtitleStrokeColor = selectedColor
                         }
-                    }
-
-                    SettingsBoxSeparator {
-                        Layout.fillWidth: true
-                        visible: Features.mecab
-                    }
-
-                    RowLayout {
-                        visible: Features.mecab
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignLeft
-                            text: qsTr("Target furigana to subtitle size ratio")
-                        }
-                        TextField {
-                            Layout.alignment: Qt.AlignRight
-                            Layout.preferredWidth: 100
-                            validator: DoubleValidator {
-                                bottom: 0.0
-                                top: 1.0
-                            }
-                            placeholderText: qsTr("Ratio")
-                            text: MementoSettings.interfaceSubtitleFuriganaRatio
-                            onEditingFinished: MementoSettings.interfaceSubtitleFuriganaRatio = text
-                        }
-                    }
-
-                    SettingsBoxSeparator {
-                        Layout.fillWidth: true
-                    }
-
-                    StrokeLabel {
-                        id: subtitleExampleLabel
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignHCenter
-
-                        font.family: MementoSettings.interfaceSubtitleFont.family
-                        font.bold: MementoSettings.interfaceSubtitleFont.bold
-                        font.italic: MementoSettings.interfaceSubtitleFont.italic
-                        font.underline: MementoSettings.interfaceSubtitleFont.underline
-                        font.pointSize: 24
-                        font.weight: MementoSettings.interfaceSubtitleFont.weight
-                        font.overline: MementoSettings.interfaceSubtitleFont.overline
-                        font.strikeout: MementoSettings.interfaceSubtitleFont.strikeout
-                        font.letterSpacing: MementoSettings.interfaceSubtitleFont.letterSpacing
-                        font.wordSpacing: MementoSettings.interfaceSubtitleFont.wordSpacing
-                        font.kerning: MementoSettings.interfaceSubtitleFont.kerning
-                        font.preferShaping: MementoSettings.interfaceSubtitleFont.preferShaping
-                        font.hintingPreference: MementoSettings.interfaceSubtitleFont.hintingPreference
-                        font.styleName: MementoSettings.interfaceSubtitleFont.styleName
-
-                        color: MementoSettings.interfaceSubtitleColor
-                        background: MementoSettings.interfaceSubtitleBackground
-                        stroke: MementoSettings.interfaceSubtitleStrokeColor
-                        strokeSize: MementoSettings.interfaceSubtitleStroke
-                        lineSpacing: MementoSettings.interfaceSubtitleLineSpacing
-                        text: "メメントを使って\nありがとうございます"
                     }
                 }
             }

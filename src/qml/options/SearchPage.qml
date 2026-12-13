@@ -9,6 +9,18 @@ Page {
     property int preferredWidth: 600
     property int groupSpacing: 10
 
+    /* Fork: the review-later switches, kept here until Apply like the rest */
+    function optionOn(name) {
+        const value = WatchHistory.option(name, true);
+        return value === true || value === "true";
+    }
+    property bool reviewLater: optionOn("review-later")
+    property bool reviewAsk: optionOn("review-ask")
+    function loadReviewOptions() {
+        reviewLater = optionOn("review-later");
+        reviewAsk = optionOn("review-ask");
+    }
+
     footer: ColumnLayout {
         spacing: 0
 
@@ -26,15 +38,22 @@ Page {
                              DialogButtonBox.RestoreDefaults |
                              DialogButtonBox.Reset
 
-            onApplied: MementoSettings.writeSearchSettings()
+            onApplied: {
+                MementoSettings.writeSearchSettings();
+                WatchHistory.setOption("review-later", root.reviewLater);
+                WatchHistory.setOption("review-ask", root.reviewAsk);
+            }
             onClicked: function(button) {
                 if (button === standardButton(DialogButtonBox.Reset))
                 {
                     MementoSettings.loadSearchSettings();
+                    root.loadReviewOptions();
                 }
                 else if (button === standardButton(DialogButtonBox.RestoreDefaults))
                 {
                     MementoSettings.defaultSearchSettings();
+                    root.reviewLater = true;
+                    root.reviewAsk = true;
                 }
             }
         }
@@ -230,6 +249,54 @@ Page {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchCardBuilder
                             onClicked: MementoSettings.searchCardBuilder = checked
+                        }
+                    }
+
+                    SettingsBoxSeparator {
+                        Layout.fillWidth: true
+                    }
+
+                    /* Fork: held cards (saved with Apply) */
+                    RowLayout {
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Review cards later")
+                                wrapMode: Text.Wrap
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Cards added from subtitles wait in a list and go to Anki once you've checked them (after the episode, from the pause screen or the Library). Off: the card builder opens straight away.")
+                                color: "#8a8a90"
+                                font.pixelSize: 11
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                        Switch {
+                            Layout.alignment: Qt.AlignRight
+                            checked: root.reviewLater
+                            onClicked: root.reviewLater = checked
+                        }
+                    }
+
+                    SettingsBoxSeparator {
+                        Layout.fillWidth: true
+                    }
+
+                    RowLayout {
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignLeft
+                            text: qsTr("Ask to review them after every episode")
+                            wrapMode: Text.Wrap
+                        }
+                        Switch {
+                            Layout.alignment: Qt.AlignRight
+                            enabled: root.reviewLater
+                            checked: root.reviewAsk
+                            onClicked: root.reviewAsk = checked
                         }
                     }
 

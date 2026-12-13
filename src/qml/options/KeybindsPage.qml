@@ -11,39 +11,48 @@ Page {
     header: ColumnLayout {
         spacing: 0
 
-        ToolBar {
+        /* Which profile this page edits, and the profile buttons, labelled */
+        RowLayout {
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            Layout.topMargin: 14
+            Layout.bottomMargin: 10
+            spacing: 10
 
-            RowLayout {
-                anchors.fill: parent
+            Label {
+                text: qsTr("Keybind profile")
+                color: "#a8a8ae"
+            }
 
-                Item {
-                    Layout.fillWidth: true
-                }
+            Label {
+                text: MementoSettings.keybinds.profile ? MementoSettings.keybinds.profile.name : ""
+                color: "#ffffff"
+                font.bold: true
+            }
 
-                ToolButton {
-                    Layout.alignment: Qt.AlignRight
-                    enabled: MementoSettings.keybinds.profile
-                    icon.name: MementoSettings.interfaceSystemIcons ? "edit-delete" : null
-                    icon.source: Utils.toImageProvider("delete", MementoPalette.text)
-                    onClicked: MementoSettings.keybinds.removeProfile(MementoSettings.keybinds.profile.name)
-                }
+            Button {
+                text: qsTr("New profile…")
+                flat: true
+                onClicked: addProfileDialog.open()
+            }
 
-                ToolButton {
-                    Layout.alignment: Qt.AlignRight
-                    icon.name: MementoSettings.interfaceSystemIcons ? "list-add" : null
-                    icon.source: Utils.toImageProvider("add", MementoPalette.text)
-                    onClicked: addProfileDialog.open()
-                }
+            Button {
+                text: qsTr("Delete this profile")
+                flat: true
+                enabled: MementoSettings.keybinds.profile
+                onClicked: MementoSettings.keybinds.removeProfile(MementoSettings.keybinds.profile.name)
+            }
+
+            Item {
+                Layout.fillWidth: true
             }
         }
 
         Rectangle {
             Layout.fillWidth: true
-            visible: !Features.isUnix
             implicitHeight: 1
-            color: MementoPalette.border
+            color: "#222226"
         }
     }
 
