@@ -321,6 +321,7 @@ MpvPlayer {
         if (!reading && MementoSettings.searchCardBuilder)
         {
             overlayCardBuilder.noteTime = time;
+            overlayCardBuilder.useTrack(root.state);
             if (overlayCardBuilder.openForHeadword(root.headwordOf(info.fields ?? {})))
             {
                 return;
