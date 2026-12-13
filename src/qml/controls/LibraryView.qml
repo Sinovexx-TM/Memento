@@ -361,6 +361,73 @@ Rectangle {
         }
     }
 
+    /* Header tab (Anime / Manga / Anime list): white when it's this page */
+    component HeaderTab: Rectangle {
+        id: tab
+        property string text: ""
+        property bool active: false
+        signal clicked()
+        implicitWidth: tabLabel.implicitWidth + 26
+        implicitHeight: 30
+        radius: 8
+        color: tab.active ? "#3a3a3f" : (tabArea.containsMouse ? "#2e2e33" : "transparent")
+        Text {
+            id: tabLabel
+            anchors.centerIn: parent
+            text: tab.text
+            color: tab.active ? "#ffffff" : "#aaaaaa"
+            font.pixelSize: 13
+            font.bold: tab.active
+        }
+        MouseArea {
+            id: tabArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: tab.clicked()
+        }
+    }
+
+    /* Square icon button with a tooltip (svg icon or a text glyph) */
+    component HeaderIcon: Rectangle {
+        id: hicon
+        property string icon: ""
+        property string glyph: ""
+        property string tip: ""
+        signal clicked()
+        implicitWidth: 34
+        implicitHeight: 34
+        radius: 8
+        color: hiconArea.containsMouse ? "#3a3a3f" : "#222222"
+        Image {
+            visible: hicon.icon.length > 0
+            anchors.centerIn: parent
+            width: 18
+            height: 18
+            source: hicon.icon.length > 0 ? Utils.toImageProvider(hicon.icon, Qt.color("#dddddd")) : ""
+            sourceSize.width: 36
+            sourceSize.height: 36
+        }
+        Text {
+            visible: hicon.glyph.length > 0
+            anchors.centerIn: parent
+            text: hicon.glyph
+            color: "#dddddd"
+            font.family: "Segoe UI Symbol"
+            font.pixelSize: 17
+        }
+        MouseArea {
+            id: hiconArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: hicon.clicked()
+        }
+        ToolTip.visible: hiconArea.containsMouse && hicon.tip.length > 0
+        ToolTip.delay: 400
+        ToolTip.text: hicon.tip
+    }
+
     /* Poster, or a coloured tile with the title when there is none */
     component Poster: Rectangle {
         id: poster
@@ -428,43 +495,66 @@ Rectangle {
             font.bold: true
         }
 
+        /* Places as tabs (this page is Anime) */
+        Rectangle {
+            Layout.leftMargin: 10
+            implicitWidth: tabRow.implicitWidth + 6
+            implicitHeight: tabRow.implicitHeight + 6
+            radius: 10
+            color: "#222222"
+
+            Row {
+                id: tabRow
+                anchors.centerIn: parent
+                spacing: 2
+
+                HeaderTab {
+                    text: qsTr("Anime")
+                    active: true
+                    onClicked: root.current !== null ? root.showSeries(null) : undefined
+                }
+                HeaderTab {
+                    text: qsTr("Manga")
+                    onClicked: {
+                        root.visible = false;
+                        root.player.mangaView.open(true);
+                    }
+                }
+                HeaderTab {
+                    visible: MalClient.loggedIn
+                    text: qsTr("Anime list")
+                    onClicked: {
+                        root.visible = false;
+                        root.player.malView.open(true);
+                    }
+                }
+            }
+        }
+
         Item {
             Layout.fillWidth: true
         }
 
-        PageButton {
-            visible: MalClient.loggedIn
-            text: qsTr("Anime list")
-            onClicked: {
-                root.visible = false;
-                root.player.malView.open(true);
-            }
-        }
-
-        PageButton {
-            text: qsTr("Manga")
-            onClicked: {
-                root.visible = false;
-                root.player.mangaView.open(true);
-            }
-        }
-
-        PageButton {
-            text: qsTr("Folder…")
+        /* Actions as icons */
+        HeaderIcon {
+            glyph: "\uD83D\uDDC0"
+            tip: qsTr("Library folder…")
             onClicked: folderDialog.open()
         }
 
-        PageButton {
-            text: qsTr("Settings")
-            onClicked: root.player.openOptions()
-        }
-
-        PageButton {
-            text: qsTr("Refresh")
+        HeaderIcon {
+            glyph: "\u27F3"
+            tip: qsTr("Refresh")
             onClicked: {
                 root.posterTried = ({});
                 root.refresh();
             }
+        }
+
+        HeaderIcon {
+            icon: "settings"
+            tip: qsTr("Settings")
+            onClicked: root.player.openOptions()
         }
     }
 
@@ -561,13 +651,15 @@ Rectangle {
                 width: parent.width
                 spacing: 18
 
-                readonly property int columns: Math.max(1, Math.floor((width + spacing) / (380 + spacing)))
+                readonly property int columns: Math.max(1, Math.floor((width + spacing) / (300 * root.scale + spacing)))
                 readonly property real cardWidth: (width - (columns - 1) * spacing) / columns
 
                 Repeater {
                     id: continueRepeater
                     model: root.continueItems
 
+                    /* Wide card: the poster as a 16:9 picture with the play
+                     * button and the episode's progress on it, text below */
                     delegate: Rectangle {
                         id: card
                         required property var modelData
@@ -576,8 +668,9 @@ Rectangle {
                         function padActivate() { root.play(card.modelData.next, false); }
 
                         width: continueFlow.cardWidth
-                        height: Math.round(146 * root.scale)
-                        radius: 8
+                        height: cardPicture.height + cardText.implicitHeight + 20
+                        radius: 10
+                        clip: true
                         color: cardArea.containsMouse || card.padSelected ? root.cardHover : root.cardColor
                         border.color: card.padSelected ? "white" :
                                       cardArea.containsMouse ? "#5a5a5a" : "transparent"
@@ -592,73 +685,50 @@ Rectangle {
                         }
 
                         Poster {
-                            id: cardPoster
-                            anchors {
-                                left: parent.left
-                                top: parent.top
-                                bottom: parent.bottom
-                                margins: 12
-                            }
-                            width: height * 2 / 3
+                            id: cardPicture
+                            x: card.border.width
+                            y: card.border.width
+                            width: parent.width - 2 * card.border.width
+                            height: Math.round(width * 9 / 16)
+                            radius: 0
                             series: card.modelData
-                            showTitle: false
                         }
 
-                        Column {
+                        /* Darker towards the bottom, so the play button stands out */
+                        Rectangle {
+                            anchors.fill: cardPicture
+                            gradient: Gradient {
+                                GradientStop { position: 0.45; color: "transparent" }
+                                GradientStop { position: 1.0; color: "#b3000000" }
+                            }
+                        }
+
+                        /* The episode to resume (green while rewatching) */
+                        Bar {
                             anchors {
-                                left: cardPoster.right
-                                right: playButton.left
-                                verticalCenter: parent.verticalCenter
-                                leftMargin: 16
-                                rightMargin: 16
+                                left: cardPicture.left
+                                right: cardPicture.right
+                                bottom: cardPicture.bottom
                             }
-                            spacing: 8
-
-                            Text {
-                                width: parent.width
-                                text: card.modelData.title
-                                color: root.textColor
-                                font.pixelSize: 17
-                                font.bold: true
-                                elide: Text.ElideRight
-                            }
-
-                            Text {
-                                width: parent.width
-                                text: root.nextText(card.modelData)
-                                color: root.dimColor
-                                font.pixelSize: 14
-                                elide: Text.ElideRight
-                            }
-
-                            Bar {
-                                width: parent.width
-                                /* The episode to resume; the series count is in the text below */
-                                value: card.modelData.next && card.modelData.next.progress > 0 ?
-                                           card.modelData.next.progress : 0
-                                /* Green while rewatching */
-                                fill: card.modelData.next && card.modelData.next.rewatch ? "#46d369" : "#e5383b"
-                            }
-
-                            Text {
-                                width: parent.width
-                                text: qsTr("%1 of %2 watched").arg(card.modelData.watched).arg(card.modelData.total)
-                                color: root.faintColor
-                                font.pixelSize: 13
-                            }
+                            radius: 0
+                            color: "#66ffffff"
+                            value: card.modelData.next && card.modelData.next.progress > 0 ?
+                                       card.modelData.next.progress : 0
+                            fill: card.modelData.next && card.modelData.next.rewatch ? "#46d369" : "#e5383b"
                         }
 
                         /* Play / resume straight away */
                         Rectangle {
                             id: playButton
                             anchors {
-                                right: parent.right
-                                verticalCenter: parent.verticalCenter
+                                right: cardPicture.right
+                                bottom: cardPicture.bottom
                                 rightMargin: 12
+                                bottomMargin: 14
                             }
-                            width: 52
-                            height: 52
-                            radius: 26
+                            width: 46
+                            height: 46
+                            radius: 23
                             color: playArea.containsMouse ? "#ff5052" : root.accent
 
                             Text {
@@ -666,7 +736,7 @@ Rectangle {
                                 anchors.horizontalCenterOffset: 2
                                 text: "▶"
                                 color: "white"
-                                font.pixelSize: 18
+                                font.pixelSize: 16
                             }
 
                             MouseArea {
@@ -680,6 +750,37 @@ Rectangle {
                             ToolTip.visible: playArea.containsMouse
                             ToolTip.delay: 500
                             ToolTip.text: card.modelData.resume ? qsTr("Resume") : qsTr("Play")
+                        }
+
+                        Column {
+                            id: cardText
+                            anchors {
+                                left: parent.left
+                                right: parent.right
+                                top: cardPicture.bottom
+                                leftMargin: 14
+                                rightMargin: 14
+                                topMargin: 10
+                            }
+                            spacing: 3
+
+                            Text {
+                                width: parent.width
+                                text: card.modelData.title
+                                color: root.textColor
+                                font.pixelSize: 16
+                                font.bold: true
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                width: parent.width
+                                text: root.nextText(card.modelData) + "  ·  " +
+                                      qsTr("%1 of %2 watched").arg(card.modelData.watched).arg(card.modelData.total)
+                                color: root.dimColor
+                                font.pixelSize: 13
+                                elide: Text.ElideRight
+                            }
                         }
                     }
                 }
@@ -956,150 +1057,148 @@ Rectangle {
                         height: 12
                     }
 
-                    Repeater {
-                        id: rowsRepeater
-                        model: section.shown
+                    /* Episodes as a grid of tiles: a whole season at once */
+                    Flow {
+                        id: episodeFlow
+                        width: section.width
+                        spacing: 8
 
-                        delegate: Rectangle {
-                            id: episodeRow
-                            required property var modelData
+                        readonly property int columns: Math.max(2, Math.floor((width + spacing) / (150 * root.scale + spacing)))
+                        readonly property real tileWidth: (width - (columns - 1) * spacing) / columns
 
-                            readonly property var episode: modelData
-                            readonly property bool isNext: !!(root.current && root.current.next &&
-                                                              root.current.next.key === episode.key)
-                            readonly property bool padSelected: root.padItem === episodeRow
-                            function padActivate() { root.play(episodeRow.episode, false); }
+                        Repeater {
+                            id: rowsRepeater
+                            model: section.shown
 
-                            width: section.width
-                            height: 50
-                            radius: 6
-                            color: episodeArea.containsMouse || episodeRow.padSelected ? root.cardHover :
-                                   episodeRow.isNext ? "#2a1f1f" : root.cardColor
-                            border.color: episodeRow.padSelected ? "white" :
-                                          episodeRow.isNext ? "#7a2a2b" : "transparent"
-                            border.width: episodeRow.padSelected ? 2 : 1
+                            delegate: Rectangle {
+                                id: episodeRow
+                                required property var modelData
 
-                            MouseArea {
-                                id: episodeArea
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: mouse => {
-                                    if (mouse.button === Qt.RightButton) {
-                                        episodeMenu.openFor(episodeRow.episode);
-                                    } else {
-                                        root.play(episodeRow.episode, false);
-                                    }
-                                }
-                            }
+                                readonly property var episode: modelData
+                                readonly property bool isNext: !!(root.current && root.current.next &&
+                                                                  root.current.next.key === episode.key)
+                                readonly property bool padSelected: root.padItem === episodeRow
+                                function padActivate() { root.play(episodeRow.episode, false); }
 
-                            /* Watched tick: click to toggle */
-                            Rectangle {
-                                id: tick
-                                anchors {
-                                    left: parent.left
-                                    verticalCenter: parent.verticalCenter
-                                    leftMargin: 14
-                                }
-                                width: 22
-                                height: 22
-                                radius: 11
-                                color: episodeRow.episode.done ? root.doneColor : "transparent"
-                                border.color: episodeRow.episode.done ? root.doneColor :
-                                              tickArea.containsMouse ? root.textColor : "#5a5a5a"
+                                width: episodeFlow.tileWidth
+                                height: Math.round(78 * root.scale)
+                                radius: 8
+                                color: episodeArea.containsMouse || episodeRow.padSelected ? root.cardHover :
+                                       episodeRow.isNext ? "#2a1f1f" : root.cardColor
+                                border.color: episodeRow.padSelected ? "white" :
+                                              episodeRow.isNext ? root.accent : "transparent"
                                 border.width: 2
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "✓"
-                                    visible: episodeRow.episode.done || tickArea.containsMouse
-                                    color: episodeRow.episode.done ? "#141414" : root.dimColor
-                                    font.pixelSize: 13
-                                    font.bold: true
-                                }
-
                                 MouseArea {
-                                    id: tickArea
+                                    id: episodeArea
                                     anchors.fill: parent
-                                    anchors.margins: -6
                                     hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: WatchHistory.setWatched([episodeRow.episode.key], !episodeRow.episode.done)
-                                }
-
-                                ToolTip.visible: tickArea.containsMouse
-                                ToolTip.delay: 600
-                                ToolTip.text: episodeRow.episode.done ? qsTr("Mark unwatched") : qsTr("Mark watched")
-                            }
-
-                            Text {
-                                anchors {
-                                    left: tick.right
-                                    right: statusRow.left
-                                    verticalCenter: parent.verticalCenter
-                                    leftMargin: 14
-                                    rightMargin: 14
-                                }
-                                text: episodeRow.episode.label
-                                color: episodeRow.episode.done ? root.dimColor : root.textColor
-                                font.pixelSize: 15
-                                font.bold: episodeRow.isNext
-                                elide: Text.ElideRight
-                            }
-
-                            Row {
-                                id: statusRow
-                                anchors {
-                                    right: parent.right
-                                    verticalCenter: parent.verticalCenter
-                                    rightMargin: 16
-                                }
-                                spacing: 10
-
-                                Rectangle {
-                                    visible: episodeRow.isNext
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: nextPill.implicitWidth + 14
-                                    height: 20
-                                    radius: 3
-                                    color: root.accent
-
-                                    Text {
-                                        id: nextPill
-                                        anchors.centerIn: parent
-                                        text: root.current && root.current.resume ? qsTr("CONTINUE") : qsTr("UP NEXT")
-                                        color: "white"
-                                        font.pixelSize: 11
-                                        font.bold: true
+                                    onClicked: mouse => {
+                                        if (mouse.button === Qt.RightButton) {
+                                            episodeMenu.openFor(episodeRow.episode);
+                                        } else {
+                                            root.play(episodeRow.episode, false);
+                                        }
                                     }
                                 }
 
-                                Bar {
-                                    visible: episodeRow.episode.progress > 0
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 110
-                                    value: episodeRow.episode.progress
-                                    fill: episodeRow.episode.rewatch ? "#46d369" : "#e5383b"
+                                /* Episode number (or the label for extras) */
+                                Text {
+                                    id: numberText
+                                    anchors {
+                                        left: parent.left
+                                        right: tick.left
+                                        top: parent.top
+                                        leftMargin: 12
+                                        rightMargin: 6
+                                        topMargin: 8
+                                    }
+                                    readonly property bool plain: episodeRow.episode.num !== null &&
+                                                                  episodeRow.episode.num !== undefined
+                                    text: plain ? Library.formatNumber(episodeRow.episode.num) : episodeRow.episode.label
+                                    color: episodeRow.episode.done ? "#8a8a8a" : root.textColor
+                                    font.pixelSize: plain ? Math.round(20 * root.scale) : 13
+                                    font.bold: true
+                                    elide: Text.ElideRight
+                                    maximumLineCount: 2
+                                    wrapMode: plain ? Text.NoWrap : Text.Wrap
                                 }
 
+                                /* Watched tick: click to toggle */
+                                Rectangle {
+                                    id: tick
+                                    anchors {
+                                        right: parent.right
+                                        top: parent.top
+                                        rightMargin: 10
+                                        topMargin: 10
+                                    }
+                                    width: 20
+                                    height: 20
+                                    radius: 10
+                                    color: episodeRow.episode.done ? root.doneColor : "transparent"
+                                    border.color: episodeRow.episode.done ? root.doneColor :
+                                                  tickArea.containsMouse ? root.textColor : "#4a4a4a"
+                                    border.width: 2
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "✓"
+                                        visible: episodeRow.episode.done || tickArea.containsMouse
+                                        color: episodeRow.episode.done ? "#141414" : root.dimColor
+                                        font.pixelSize: 12
+                                        font.bold: true
+                                    }
+
+                                    MouseArea {
+                                        id: tickArea
+                                        anchors.fill: parent
+                                        anchors.margins: -6
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: WatchHistory.setWatched([episodeRow.episode.key], !episodeRow.episode.done)
+                                    }
+
+                                    ToolTip.visible: tickArea.containsMouse
+                                    ToolTip.delay: 600
+                                    ToolTip.text: episodeRow.episode.done ? qsTr("Mark unwatched") : qsTr("Mark watched")
+                                }
+
+                                /* Status at the bottom: up next / time left / watched date */
                                 Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: episodeRow.episode.rewatch ?
-                                              qsTr("Rewatching · %1 left").arg(Library.formatTime(episodeRow.episode.dur - episodeRow.episode.pos)) :
-                                          episodeRow.episode.done ?
-                                              qsTr("Watched %1").arg(Library.formatDate(episodeRow.episode.watchedDate)) :
+                                    anchors {
+                                        left: parent.left
+                                        right: moreText.left
+                                        bottom: progressBar.visible ? progressBar.top : parent.bottom
+                                        leftMargin: 12
+                                        rightMargin: 4
+                                        bottomMargin: progressBar.visible ? 5 : 8
+                                    }
+                                    text: episodeRow.isNext && !(root.current && root.current.resume) ? qsTr("up next") :
+                                          episodeRow.episode.rewatch ?
+                                              qsTr("rewatching · %1 left").arg(Library.formatTime(episodeRow.episode.dur - episodeRow.episode.pos)) :
                                           episodeRow.episode.progress > 0 ?
-                                              qsTr("%1 left").arg(Library.formatTime(episodeRow.episode.dur - episodeRow.episode.pos)) : ""
-                                    color: episodeRow.episode.done ? root.doneColor : root.dimColor
-                                    font.pixelSize: 13
+                                              qsTr("%1 left").arg(Library.formatTime(episodeRow.episode.dur - episodeRow.episode.pos)) :
+                                          episodeRow.episode.done ?
+                                              Library.formatDate(episodeRow.episode.watchedDate) : ""
+                                    color: episodeRow.isNext ? "#ff8a8c" : "#6e6e6e"
+                                    font.pixelSize: 11
+                                    elide: Text.ElideRight
                                 }
 
                                 Text {
-                                    anchors.verticalCenter: parent.verticalCenter
+                                    id: moreText
+                                    anchors {
+                                        right: parent.right
+                                        bottom: progressBar.visible ? progressBar.top : parent.bottom
+                                        rightMargin: 10
+                                        bottomMargin: progressBar.visible ? 1 : 3
+                                    }
                                     text: "⋯"
                                     color: moreArea.containsMouse ? root.textColor : root.faintColor
-                                    font.pixelSize: 18
+                                    font.pixelSize: 16
 
                                     MouseArea {
                                         id: moreArea
@@ -1110,11 +1209,26 @@ Rectangle {
                                         onClicked: episodeMenu.openFor(episodeRow.episode)
                                     }
                                 }
-                            }
 
-                            ToolTip.visible: episodeArea.containsMouse && !tickArea.containsMouse && !moreArea.containsMouse
-                            ToolTip.delay: 1200
-                            ToolTip.text: episodeRow.episode.rel
+                                /* Started episodes: progress along the bottom */
+                                Bar {
+                                    id: progressBar
+                                    visible: episodeRow.episode.progress > 0
+                                    anchors {
+                                        left: parent.left
+                                        right: parent.right
+                                        bottom: parent.bottom
+                                        margins: 8
+                                    }
+                                    implicitHeight: 3
+                                    value: episodeRow.episode.progress
+                                    fill: episodeRow.episode.rewatch ? "#46d369" : "#e5383b"
+                                }
+
+                                ToolTip.visible: episodeArea.containsMouse && !tickArea.containsMouse && !moreArea.containsMouse
+                                ToolTip.delay: 1200
+                                ToolTip.text: episodeRow.episode.rel
+                            }
                         }
                     }
                 }
