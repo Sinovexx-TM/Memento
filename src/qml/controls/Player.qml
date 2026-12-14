@@ -209,7 +209,8 @@ MpvPlayer {
         }
         if (subtitleHover.hovered || definitionPopup.visible ||
                 YomitanOverlay.hover || YomitanOverlay.popupHover ||
-                YomitanOverlay.popupOpen || Utils.modalDialogs > 0)
+                YomitanOverlay.popupOpen || Utils.modalDialogs > 0 ||
+                root.fillsRunning > 0)
         {
             return;
         }
@@ -366,8 +367,25 @@ MpvPlayer {
 
     /* sentence = the card builder's text (lines added, edits, or the
      * whole line where Yomitan cut it at 。): Reading is fixed to match */
-    function fillNoteNow(time, sentence) {
+    /* done (optional) runs once the fill is over: the picture is the
+     * frame showing when the fill gets to it, so the review must not move
+     * the player to the next card before then (fork.10 gave every card
+     * the next card's picture, the last one the end of the episode).
+     * A hover pause isn't resumed while a fill runs, for the same reason. */
+    property int fillsRunning: 0
+    function fillNoteNow(time, sentence, done) {
+        ++root.fillsRunning;
         AnkiClient.fillNewNote(time).then(function(result) {
+            root.fillsRunning = Math.max(0, root.fillsRunning - 1);
+            if (done)
+            {
+                done();
+            }
+            else if (!root.reviewOpen)
+            {
+                /* the resume after a hover pause waited for the picture */
+                hoverResumeTimer.restart();
+            }
             if (result.success && sentence)
             {
                 root.fixReading(result.id, sentence);
@@ -734,14 +752,25 @@ MpvPlayer {
                 root.reviewGo(card.id);
                 return;
             }
-            if (!bare) {
-                root.fillNoteNow(added, sentence);
+            root.saveReviewQueue(root.reviewQueue.filter(c => c.id !== card.id));
+            if (bare) {
+                if (override) {
+                    AnkiClient.clearCardBuilderOverride();
+                }
+                root.reviewNext();
+                return;
             }
+            /* fillNewNote reads the builder's choices before its first
+             * wait, so the override can be cleared at once; the next card
+             * only once the fill has taken this card's picture */
+            root.fillNoteNow(added, sentence, function() {
+                if (root.reviewOpen) {
+                    root.reviewNext();
+                }
+            });
             if (override) {
                 AnkiClient.clearCardBuilderOverride();
             }
-            root.saveReviewQueue(root.reviewQueue.filter(c => c.id !== card.id));
-            root.reviewNext();
         });
     }
 
