@@ -364,8 +364,14 @@ MpvPlayer {
         return "";
     }
 
-    function fillNoteNow(time) {
+    /* sentence = the card builder's text (lines added, edits, or the
+     * whole line where Yomitan cut it at 。): Reading is fixed to match */
+    function fillNoteNow(time, sentence) {
         AnkiClient.fillNewNote(time).then(function(result) {
+            if (result.success && sentence)
+            {
+                root.fixReading(result.id, sentence);
+            }
             if (!result.success)
             {
                 root.controller.showText(qsTr("Card not filled: %1").arg(result.error));
@@ -381,6 +387,51 @@ MpvPlayer {
         });
     }
 
+    /* The card template shows the sentence from Reading (AJT furigana of
+     * the sentence), but Yomitan only wrote the hovered row's. When the
+     * note has a Reading field whose text isn't the builder's sentence,
+     * the highlight helper (port 8766, furigana.py) makes the sentence's
+     * furigana and it's written there. No helper = Reading left as is. */
+    function fixReading(id, sentence) {
+        if (!id) {
+            return;
+        }
+        const flat = t => String(t ?? "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ")
+                                         .replace(/\[[^\]]*\]/g, "").replace(/\s+/g, "");
+        overlayCardBuilder.ankiCall("notesInfo", { notes: [id] }, function(infos, error) {
+            const fields = !error && infos && infos[0] ? infos[0].fields : null;
+            if (!fields || !fields.Reading || flat(fields.Reading.value) === flat(sentence)) {
+                return;
+            }
+            const xhr = new XMLHttpRequest();
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState !== XMLHttpRequest.DONE) {
+                    return;
+                }
+                let reading = "";
+                try {
+                    reading = JSON.parse(xhr.responseText).reading ?? "";
+                } catch (e) {
+                    reading = "";
+                }
+                if (flat(reading) !== flat(sentence)) {
+                    console.warn("Reading not updated: no furigana from the helper");
+                    return;
+                }
+                overlayCardBuilder.ankiCall("updateNoteFields",
+                    { note: { id: id, fields: { Reading: reading } } },
+                    function(r, err) {
+                        if (err) {
+                            console.warn("Reading not updated:", err);
+                        }
+                    });
+            };
+            xhr.open("POST", "http://127.0.0.1:8766/furigana");
+            xhr.setRequestHeader("Content-Type", "application/json");
+            xhr.send(JSON.stringify({ text: sentence }));
+        });
+    }
+
     CardBuilderDialog {
         id: overlayCardBuilder
         property double noteTime: 0
@@ -389,7 +440,7 @@ MpvPlayer {
                 root.reviewSave(false, true);
                 return;
             }
-            root.fillNoteNow(overlayCardBuilder.noteTime);
+            root.fillNoteNow(overlayCardBuilder.noteTime, overlayCardBuilder.acceptedText);
             AnkiClient.clearCardBuilderOverride();
         }
         /* Review: the card list's buttons */
@@ -650,6 +701,7 @@ MpvPlayer {
             return;
         }
         const added = Date.now();
+        const sentence = override && !bare ? overlayCardBuilder.acceptedText : "";
         if (root.reviewAuto) {
             const total = root.reviewIds.length;
             const left = root.reviewCards().length;
@@ -683,7 +735,7 @@ MpvPlayer {
                 return;
             }
             if (!bare) {
-                root.fillNoteNow(added);
+                root.fillNoteNow(added, sentence);
             }
             if (override) {
                 AnkiClient.clearCardBuilderOverride();
@@ -1292,6 +1344,36 @@ MpvPlayer {
         }
     }
 
+    /* Fork: passive log of clicks meant for Yomitan's popup that reached
+     * Memento instead (an old, intermittent bug, seen windowed). Any press
+     * while the popup is open is sent to the highlight helper, which
+     * writes it to SinoSensei's data/vocab/click_failures.log; overHover
+     * = the overlay said the cursor was over the popup, so the overlay
+     * should have had the click. Its overlay.log has the clicks it did
+     * get. No helper = nothing logged. */
+    function logClickFailure(event) {
+        if (!YomitanOverlay.active || !YomitanOverlay.popupOpen) {
+            return;
+        }
+        const g = mouseArea.mapToGlobal(event.x, event.y);
+        const win = root.Window.window;
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "http://127.0.0.1:8766/clickfail");
+        xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.send(JSON.stringify({
+            overPopup: YomitanOverlay.popupHover,
+            overText: YomitanOverlay.hover,
+            button: event.button,
+            x: Math.round(g.x),
+            y: Math.round(g.y),
+            window: win ? ({ 2: "windowed", 3: "minimized", 4: "maximized", 5: "fullscreen" })[win.visibility] ?? String(win.visibility) : "?",
+            windowRect: win ? [win.x, win.y, win.width, win.height] : [],
+            builderOpen: overlayCardBuilder.visible,
+            reviewOpen: root.reviewOpen,
+            paused: root.state.pause
+        }));
+    }
+
     MouseArea {
         id: mouseArea
         anchors.fill: parent
@@ -1307,6 +1389,7 @@ MpvPlayer {
         }
 
         onPressed: function(event) {
+            root.logClickFailure(event);
             root.controller.sendMouseButton(
                 event.x,
                 event.y,
