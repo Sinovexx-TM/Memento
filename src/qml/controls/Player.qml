@@ -656,7 +656,15 @@ MpvPlayer {
             root.controller.showText(qsTr("Adding cards %1 / %2").arg(total - left + 1).arg(total));
         }
         let note = card.note;
-        if (override && !bare) {
+        /* Lines added or the text edited: Memento's fill (fillNewNote)
+         * writes the builder's text into the sentence field itself. Doing
+         * it here too made the fill pick the next field holding part of
+         * the line, the Word field, and overwrite it with the sentence.
+         * Here only when the text is the line unchanged (Yomitan cut it
+         * at 。, which the fill leaves alone). */
+        const flat = t => String(t ?? "").replace(/\s+/g, "");
+        if (override && !bare &&
+            flat(overlayCardBuilder.acceptedText) === flat(overlayCardBuilder.originalText)) {
             note = Object.assign({}, card.note, {
                 fields: root.sentenceFields(card.note.fields ?? {},
                                             overlayCardBuilder.originalText,

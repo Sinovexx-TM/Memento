@@ -1543,8 +1543,25 @@ QCoro::Task<QVariantMap> AnkiClient::fillNewNoteAsync(double sinceMs)
     lineFlat.remove(SPACE);
     QString builderFlat = o.text;
     builderFlat.remove(SPACE);
+    /* A field that already holds the builder's text means the sentence
+     * was written already (the review does it for an unchanged line):
+     * touching it again would overwrite the next field, e.g. the word */
+    bool alreadyWritten = false;
+    for (auto it = noteFields.constBegin(); it != noteFields.constEnd(); ++it)
+    {
+        QString plain = it.value().toObject()["value"].toString();
+        plain.remove(TAGS);
+        plain.replace("&nbsp;", " ");
+        plain.remove(SPACE);
+        QString wanted = builderFlat;
+        wanted.remove(TAGS);
+        if (!plain.isEmpty() && plain == wanted)
+        {
+            alreadyWritten = true;
+        }
+    }
     if (o.active && !o.text.isEmpty() && !lineFlat.isEmpty() &&
-        builderFlat != lineFlat)
+        builderFlat != lineFlat && !alreadyWritten)
     {
         /* The sentence field = the longest field whose text is part of the
          * line. Yomitan only takes the subtitle row that was hovered, so on
