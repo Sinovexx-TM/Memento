@@ -212,15 +212,22 @@ Dialog {
     }
 
     /* The sentence put on the card */
+    /* The card's sentence on one line (user's choice: no stacked rows):
+     * a subtitle's own row breaks are dropped, separate lines are joined
+     * with a full-width space */
+    function flatLine(text) {
+        return String(text ?? "").replace(/[ \t]*\n[ \t]*/g, "");
+    }
+
     function joinedText() {
         const lines = [];
         for (let i = root.firstRow; i <= root.lastRow; ++i) {
-            const text = root.lineText(i);
+            const text = root.flatLine(root.lineText(i));
             if (text.length > 0) {
                 lines.push(text);
             }
         }
-        return lines.join("\n");
+        return lines.join("\u3000");
     }
 
     function headword() {
@@ -291,14 +298,7 @@ Dialog {
         root.origLast = info.last;
         root.loadTrackLines();
 
-        const lines = [];
-        for (let i = root.firstRow; i <= root.lastRow; ++i) {
-            const text = root.lineText(i);
-            if (text.length > 0) {
-                lines.push(text);
-            }
-        }
-        sentenceArea.text = lines.join("\n");
+        sentenceArea.text = root.joinedText();
 
         root.resetTrim(true);
         root.open();
@@ -558,7 +558,7 @@ Dialog {
     property string acceptedText: ""
     property string originalText: ""
     onAccepted: {
-        root.acceptedText = root.editing ? sentenceArea.text : root.joinedText();
+        root.acceptedText = root.editing ? root.flatLine(sentenceArea.text) : root.joinedText();
         const original = [];
         for (let i = root.origFirst; i >= 0 && i <= root.origLast; ++i) {
             original.push(root.lineText(i));
