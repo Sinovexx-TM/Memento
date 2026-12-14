@@ -450,6 +450,13 @@ public:
     [[nodiscard]]
     QCoro::Task<QVariantMap> fillNewNoteAsync(double sinceMs);
 
+    /**
+     * @brief The fields the current profile fills with {sentence}
+     * (Expression on Japanese miners), in the profile's order. Used for the
+     * card builder's text.
+     */
+    Q_INVOKABLE QStringList sentenceFieldNames() const;
+
 signals:
     /**
      * @brief Emitted when the context is changed.

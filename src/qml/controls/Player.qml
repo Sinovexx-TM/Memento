@@ -406,19 +406,31 @@ MpvPlayer {
     }
 
     /* The card template shows the sentence from Reading (AJT furigana of
-     * the sentence), but Yomitan only wrote the hovered row's. When the
+     * the sentence), which AJT made when the card was added, from the
+     * hovered row only when Yomitan added it straight away. When the
      * note has a Reading field whose text isn't the builder's sentence,
-     * the highlight helper (port 8766, furigana.py) makes the sentence's
-     * furigana and it's written there. No helper = Reading left as is. */
+     * the highlight helper (port 8766, furigana.py: AJT's own generator)
+     * makes the sentence's furigana and it's written there. No helper =
+     * Reading left as is. In the review AJT already had the whole
+     * sentence, so this finds nothing to do. */
     function fixReading(id, sentence) {
         if (!id) {
             return;
         }
         const flat = t => String(t ?? "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ")
+                                         .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+                                         .replace(/&quot;/g, "\"").replace(/&amp;/g, "&")
                                          .replace(/\[[^\]]*\]/g, "").replace(/\s+/g, "");
         overlayCardBuilder.ankiCall("notesInfo", { notes: [id] }, function(infos, error) {
             const fields = !error && infos && infos[0] ? infos[0].fields : null;
             if (!fields || !fields.Reading || flat(fields.Reading.value) === flat(sentence)) {
+                return;
+            }
+            /* only when the sentence field really holds the builder's
+             * text, so Reading never shows a sentence the card hasn't */
+            const holder = Object.keys(fields).find(name =>
+                name !== "Reading" && flat(fields[name].value) === flat(sentence));
+            if (!holder) {
                 return;
             }
             const xhr = new XMLHttpRequest();
@@ -725,19 +737,13 @@ MpvPlayer {
             const left = root.reviewCards().length;
             root.controller.showText(qsTr("Adding cards %1 / %2").arg(total - left + 1).arg(total));
         }
+        /* The builder's text goes into the sentence field BEFORE the card
+         * reaches Anki: AJT then makes Reading from the whole sentence
+         * when the card is added, and the fill finds it already there */
         let note = card.note;
-        /* Lines added or the text edited: Memento's fill (fillNewNote)
-         * writes the builder's text into the sentence field itself. Doing
-         * it here too made the fill pick the next field holding part of
-         * the line, the Word field, and overwrite it with the sentence.
-         * Here only when the text is the line unchanged (Yomitan cut it
-         * at 。, which the fill leaves alone). */
-        const flat = t => String(t ?? "").replace(/\s+/g, "");
-        if (override && !bare &&
-            flat(overlayCardBuilder.acceptedText) === flat(overlayCardBuilder.originalText)) {
+        if (override && !bare) {
             note = Object.assign({}, card.note, {
                 fields: root.sentenceFields(card.note.fields ?? {},
-                                            overlayCardBuilder.originalText,
                                             overlayCardBuilder.acceptedText)
             });
         }
@@ -774,42 +780,20 @@ MpvPlayer {
         });
     }
 
-    /* Yomitan cuts the sentence at 。 and only takes the hovered row, so a
-     * held card's sentence field can be part of the line. The field holding
-     * the longest part of the line gets the review's text (lines added,
-     * edits), the word Yomitan marked kept marked, rows joined with <br>.
-     * Same rule as AnkiClient::fillNewNote; a tie is left alone so the word
-     * field is never overwritten. */
-    function sentenceFields(fields, line, text) {
-        const plain = v => String(v ?? "").replace(/<[^>]*>/g, "")
-                                          .replace(/&nbsp;/g, " ").replace(/\s+/g, "");
-        const lineFlat = plain(line);
-        if (String(text ?? "").trim().length === 0 || lineFlat.length === 0) {
-            return fields;
-        }
-        let longest = 0;
-        let count = 0;
-        for (const name in fields) {
-            const p = plain(fields[name]);
-            if (p.length < 2 || !lineFlat.includes(p)) {
-                continue;
-            }
-            if (p.length > longest) {
-                longest = p.length;
-                count = 1;
-            } else if (p.length === longest) {
-                ++count;
-            }
-        }
-        if (count !== 1) {
+    /* Yomitan only takes the hovered row (or up to 。), and none of the
+     * lines added in the builder. The profile's {sentence} field(s) get the
+     * builder's text, the word Yomitan marked kept marked; same rule as
+     * AnkiClient::fillNewNote. A note without such a field is left to the
+     * fill. */
+    function sentenceFields(fields, text) {
+        if (String(text ?? "").trim().length === 0) {
             return fields;
         }
         const esc = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")
                           .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
         const copy = Object.assign({}, fields);
-        for (const name in fields) {
-            const p = plain(fields[name]);
-            if (p.length !== longest || !lineFlat.includes(p)) {
+        for (const name of AnkiClient.sentenceFieldNames()) {
+            if (!(name in fields)) {
                 continue;
             }
             let value = esc(String(text));

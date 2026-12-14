@@ -45,6 +45,7 @@
 #include <QUrl>
 
 #include "anki/ankiconnect.h"
+#include "anki/markertokenizer.h"
 #include "player/mpvcontroller.h"
 #include "player/mpvplayer.h"
 #include "state/context.h"
@@ -1412,6 +1413,33 @@ bool fieldIsEmpty(QString value)
 }
 }
 
+/* The fields a profile fills with {sentence} */
+static QStringList sentenceFieldsOf(const AnkiProfile &profile)
+{
+    QStringList names;
+    for (const AnkiField &field : profile.termFields()->items())
+    {
+        for (const Anki::Tokenizer::Token &token :
+                Anki::Tokenizer::tokenize(field.value))
+        {
+            for (const Anki::Tokenizer::Marker &marker : token.markers)
+            {
+                if (marker.marker == "sentence" && !names.contains(field.name))
+                {
+                    names << field.name;
+                }
+            }
+        }
+    }
+    return names;
+}
+
+QStringList AnkiClient::sentenceFieldNames() const
+{
+    const AnkiProfile *current = profile();
+    return current == nullptr ? QStringList{} : sentenceFieldsOf(*current);
+}
+
 QCoro::QmlTask AnkiClient::fillNewNote(double sinceMs)
 {
     return fillNewNoteAsync(sinceMs);
@@ -1528,104 +1556,120 @@ QCoro::Task<QVariantMap> AnkiClient::fillNewNoteAsync(double sinceMs)
             filled << it.key();
         }
     }
-    /* Card builder with previous/next lines: Yomitan already wrote the
-     * single line into the sentence field(s), so they aren't empty. A field
-     * holding (most of) the line that was showing when the builder opened
-     * gets the builder's text; the word Yomitan marked (<b>/<strong>/<span>)
-     * stays marked. Spaces and line breaks are ignored when comparing. */
+    /* Card builder: Yomitan already wrote its sentence into the sentence
+     * field, but only the subtitle row that was hovered (or up to 。), and
+     * without lines added in the builder. The builder's text goes into the
+     * field(s) the profile fills with {sentence} (Expression on Japanese
+     * miners) unless it's there already; the word Yomitan marked
+     * (<b>/<strong>/<u>/<span>) stays marked. Spaces and line breaks are
+     * ignored when comparing. Note types the profile doesn't know: the
+     * longest field holding part of the line that was showing when the
+     * builder opened (a tie is left alone so the word field is never
+     * overwritten).
+     * fork.10 wrote only when the text differed from the line, so an
+     * unchanged two-row line kept Yomitan's one row, and its tie rule
+     * skipped kana-only rows, where Reading holds the same text as the
+     * sentence: lines added in the builder were dropped (コテンパン). */
     static const QRegularExpression TAGS("<[^>]*>");
     static const QRegularExpression SPACE("\\s+");
     static const QRegularExpression MARK(
         "<(b|strong|u|span)[^>]*>([^<]+)</\\1>",
         QRegularExpression::CaseInsensitiveOption);
-    QString lineFlat = originalLine;
-    lineFlat.remove(TAGS);
-    lineFlat.remove(SPACE);
-    QString builderFlat = o.text;
-    builderFlat.remove(SPACE);
-    /* A field that already holds the builder's text means the sentence
-     * was written already (the review does it for an unchanged line):
-     * touching it again would overwrite the next field, e.g. the word */
-    bool alreadyWritten = false;
-    for (auto it = noteFields.constBegin(); it != noteFields.constEnd(); ++it)
-    {
-        QString plain = it.value().toObject()["value"].toString();
+    auto plainOf = [&] (const QJsonValue &v) {
+        QString plain = v.toObject()["value"].toString();
         plain.remove(TAGS);
         plain.replace("&nbsp;", " ");
         plain.remove(SPACE);
-        QString wanted = builderFlat;
-        wanted.remove(TAGS);
-        if (!plain.isEmpty() && plain == wanted)
+        return plain;
+    };
+    QString builderFlat = o.text;
+    builderFlat.remove(TAGS);
+    builderFlat.remove(SPACE);
+    auto builderValue = [&] (const QString &html) {
+        QString value = o.text.toHtmlEscaped();
+        const QRegularExpressionMatch mark = MARK.match(html);
+        if (mark.hasMatch())
         {
-            alreadyWritten = true;
+            const QString word = mark.captured(2).toHtmlEscaped();
+            const qsizetype at = value.indexOf(word);
+            if (at >= 0)
+            {
+                value = value.left(at) + mark.captured(0) +
+                    value.mid(at + word.size());
+            }
         }
-    }
-    if (o.active && !o.text.isEmpty() && !lineFlat.isEmpty() &&
-        builderFlat != lineFlat && !alreadyWritten)
+        value.replace('\n', "<br>");
+        return value;
+    };
+    if (o.active && !builderFlat.isEmpty())
     {
-        /* The sentence field = the longest field whose text is part of the
-         * line. Yomitan only takes the subtitle row that was hovered, so on
-         * a two-row subtitle it can be well under half the line (6 of 16
-         * characters on a real card); the headword field is also
-         * part of the line but shorter. A tie (sentence = headword) is left
-         * alone so the word field is never overwritten. */
-        auto plainOf = [&] (const QJsonValue &v) {
-            QString plain = v.toObject()["value"].toString();
-            plain.remove(TAGS);
-            plain.replace("&nbsp;", " ");
-            plain.remove(SPACE);
-            return plain;
-        };
-        qsizetype longest = 0;
-        int longestCount = 0;
-        for (auto it = noteFields.constBegin(); it != noteFields.constEnd(); ++it)
+        QStringList sentenceFields;
+        for (const QString &name : sentenceFieldsOf(*profileCopy))
         {
-            if (fields.contains(it.key()))
+            if (noteFields.contains(name))
             {
-                continue;
-            }
-            const QString plain = plainOf(it.value());
-            if (plain.size() < 2 || !lineFlat.contains(plain))
-            {
-                continue;
-            }
-            if (plain.size() > longest)
-            {
-                longest = plain.size();
-                longestCount = 1;
-            }
-            else if (plain.size() == longest)
-            {
-                ++longestCount;
+                sentenceFields << name;
             }
         }
-        for (auto it = noteFields.constBegin(); it != noteFields.constEnd(); ++it)
+        if (!sentenceFields.isEmpty())
         {
-            if (fields.contains(it.key()) || longestCount != 1)
+            for (const QString &name : sentenceFields)
             {
-                continue;
-            }
-            const QString html = it.value().toObject()["value"].toString();
-            const QString plain = plainOf(it.value());
-            if (plain.size() != longest || !lineFlat.contains(plain))
-            {
-                continue;
-            }
-            QString value = o.text.toHtmlEscaped();
-            const QRegularExpressionMatch mark = MARK.match(html);
-            if (mark.hasMatch())
-            {
-                const QString word = mark.captured(2).toHtmlEscaped();
-                const qsizetype at = value.indexOf(word);
-                if (at >= 0)
+                if (fields.contains(name) || plainOf(noteFields[name]) == builderFlat)
                 {
-                    value = value.left(at) + mark.captured(0) +
-                        value.mid(at + word.size());
+                    continue;
+                }
+                fields[name] = builderValue(noteFields[name].toObject()["value"].toString());
+                filled << name;
+            }
+        }
+        else
+        {
+            QString lineFlat = originalLine;
+            lineFlat.remove(TAGS);
+            lineFlat.remove(SPACE);
+            bool alreadyWritten = false;
+            for (auto it = noteFields.constBegin(); it != noteFields.constEnd(); ++it)
+            {
+                if (plainOf(it.value()) == builderFlat)
+                {
+                    alreadyWritten = true;
                 }
             }
-            value.replace('\n', "<br>");
-            fields[it.key()] = value;
-            filled << it.key();
+            qsizetype longest = 0;
+            int longestCount = 0;
+            for (auto it = noteFields.constBegin(); it != noteFields.constEnd(); ++it)
+            {
+                const QString plain = plainOf(it.value());
+                if (lineFlat.isEmpty() || fields.contains(it.key()) ||
+                    plain.size() < 2 || !lineFlat.contains(plain))
+                {
+                    continue;
+                }
+                if (plain.size() > longest)
+                {
+                    longest = plain.size();
+                    longestCount = 1;
+                }
+                else if (plain.size() == longest)
+                {
+                    ++longestCount;
+                }
+            }
+            for (auto it = noteFields.constBegin(); it != noteFields.constEnd(); ++it)
+            {
+                if (alreadyWritten || longestCount != 1 || fields.contains(it.key()))
+                {
+                    continue;
+                }
+                const QString plain = plainOf(it.value());
+                if (plain.size() != longest || !lineFlat.contains(plain))
+                {
+                    continue;
+                }
+                fields[it.key()] = builderValue(it.value().toObject()["value"].toString());
+                filled << it.key();
+            }
         }
     }
     note["fields"] = fields;
