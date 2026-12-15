@@ -819,8 +819,11 @@ Dialog {
             Layout.fillWidth: true
             spacing: 10
             Label {
-                Layout.fillWidth: true
-                Layout.maximumWidth: implicitWidth
+                /* Full width when it fits; shrinks (and elides) only when
+                 * the row is too narrow. fillWidth here split the space with
+                 * the spacer and cut short words ("気持ち…"). */
+                Layout.preferredWidth: implicitWidth
+                Layout.minimumWidth: 0
                 text: root.headword()
                 color: "white"
                 font.pixelSize: 26

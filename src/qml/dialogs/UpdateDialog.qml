@@ -63,7 +63,13 @@ Dialog {
                 return;
             }
 
-            if (response.tag_name === FORK_TAG)
+            /* Only a release with a higher fork number is new: builds
+             * installed from Actions (not released) are ahead of "latest". */
+            const forkNum = tag => {
+                const m = /-fork\.(\d+)$/.exec(tag);
+                return m ? parseInt(m[1], 10) : -1;
+            };
+            if (forkNum(response.tag_name) <= forkNum(FORK_TAG))
             {
                 root.title = qsTr("Update to Date");
                 messageLabel.text = qsTr("<p>You're on the latest version.</p>");
