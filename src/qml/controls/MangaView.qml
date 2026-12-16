@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Ripose.Memento
 
 import "../util/Manga.js" as Manga
+import "../util/Mal.js" as Mal
 
 /* The manga half of the Library: series, volumes, continue reading, and
  * running mokuro on volumes that have no text yet. Covers the player.
@@ -115,6 +116,17 @@ Rectangle {
             }
         }
         return best ?? series.volumes.find(v => !(root.history[v.path] ?? {}).done) ?? null;
+    }
+
+    /* UI refresh: romaji/English title from your MAL manga list ("" when
+     * the series isn't on it; then the folder's Japanese title is used) */
+    function enTitle(jaTitle) {
+        const n = Mal.norm(jaTitle ?? "");
+        if (n.length === 0) {
+            return "";
+        }
+        const e = MalClient.cachedMangaList().find(x => Mal.titlesOf(x).some(t => Mal.norm(t) === n));
+        return e && Mal.norm(e.title) !== n ? e.title : "";
     }
 
     function finishedCount(series) {
@@ -680,7 +692,7 @@ Rectangle {
                                 const v = root.volumes.find(x => x.path === MangaLibrary.jobVolume);
                                 const name = v ? Manga.seriesTitle(v.series) + " · " + Manga.volumeLabel(v.name) : MangaLibrary.jobVolume;
                                 const left = MangaLibrary.queue.length;
-                                return qsTr("mokuro: %1").arg(name) +
+                                return qsTr("Adding text with mokuro: %1").arg(name) +
                                     (MangaLibrary.jobTotal > 0 ? "  ·  " + MangaLibrary.jobDone + " / " + MangaLibrary.jobTotal : "") +
                                     (left > 0 ? "  ·  " + qsTr("%1 more queued").arg(left) : "");
                             }
@@ -787,23 +799,27 @@ Rectangle {
                     Repeater {
                         model: root.continueList
 
-                        /* Wide card: the cover over a dark crop of itself,
-                         * page progress along the bottom, book button */
+                        /* UI refresh: cover on the left over its blurred art,
+                         * chips, English + Japanese title, page / volumes,
+                         * progress bar and a Keep reading button */
                         delegate: Rectangle {
                             id: card
                             required property var modelData
+                            readonly property var seriesObj: root.series.find(x => x.key === card.modelData.seriesPath) ?? null
+                            readonly property string ja: Manga.seriesTitle(card.modelData.series)
+                            readonly property string en: root.enTitle(card.ja)
                             function padActivate() { root.read(card.modelData); }
                             signal clicked()
                             onClicked: root.showSeries(card.modelData.seriesPath, card.modelData)
                             Component.onCompleted: root.requestCoverage(card.modelData)
 
-                            width: 340
-                            height: cardPicture.height + cardText.implicitHeight + 20
-                            radius: 10
+                            width: 470
+                            height: 190
+                            radius: Theme.radiusCard
                             clip: true
                             color: cardArea.containsMouse ? root.cardHover : root.cardColor
-                            border.color: cardArea.containsMouse ? "#5a5a5a" : "transparent"
-                            border.width: 2
+                            border.color: Theme.border
+                            border.width: 1
 
                             MouseArea {
                                 id: cardArea
@@ -813,131 +829,129 @@ Rectangle {
                                 onClicked: card.clicked()
                             }
 
-                            Item {
-                                id: cardPicture
-                                x: card.border.width
-                                y: card.border.width
-                                width: parent.width - 2 * card.border.width
-                                height: 170
-                                clip: true
+                            /* the cover's art, faint, behind everything */
+                            Image {
+                                anchors.fill: parent
+                                source: card.modelData.cover
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                sourceSize.width: 400
+                                opacity: 0.12
+                            }
 
+                            Item {
+                                id: cardCover
+                                width: 126
+                                height: parent.height
+                                clip: true
                                 Image {
                                     anchors.fill: parent
                                     source: card.modelData.cover
                                     fillMode: Image.PreserveAspectCrop
                                     verticalAlignment: Image.AlignTop
                                     asynchronous: true
-                                    sourceSize.width: 400
-                                    opacity: 0.35
-                                }
-                                Rectangle {
-                                    anchors.fill: parent
-                                    gradient: Gradient {
-                                        GradientStop { position: 0.0; color: "#33000000" }
-                                        GradientStop { position: 1.0; color: "#cc000000" }
-                                    }
-                                }
-                                Rectangle {
-                                    id: cardCover
-                                    x: 14
-                                    y: 14
-                                    width: 94
-                                    height: 141
-                                    radius: 5
-                                    color: "#262626"
-                                    clip: true
-                                    Image {
-                                        anchors.fill: parent
-                                        source: card.modelData.cover
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                        sourceSize.width: 200
-                                    }
-                                }
-                                Column {
-                                    anchors {
-                                        left: cardCover.right
-                                        leftMargin: 14
-                                        bottom: parent.bottom
-                                        bottomMargin: 18
-                                    }
-                                    spacing: 2
-                                    Text {
-                                        text: Manga.volumeLabel(card.modelData.name)
-                                        color: "white"
-                                        font.pixelSize: 22
-                                        font.bold: true
-                                    }
-                                    Text {
-                                        text: root.progressText(card.modelData)
-                                        color: "#dddddd"
-                                        font.pixelSize: 12
-                                    }
-                                }
-                                BookButton {
-                                    anchors {
-                                        right: parent.right
-                                        bottom: parent.bottom
-                                        rightMargin: 12
-                                        bottomMargin: 14
-                                    }
-                                    tip: qsTr("Continue reading")
-                                    onClicked: root.read(card.modelData)
-                                }
-                                CoverBar {
-                                    anchors {
-                                        left: parent.left
-                                        right: parent.right
-                                        bottom: parent.bottom
-                                    }
-                                    value: root.progressValue(card.modelData)
+                                    sourceSize.width: 260
                                 }
                             }
 
-                            Column {
-                                id: cardText
+                            ColumnLayout {
                                 anchors {
-                                    left: parent.left
+                                    left: cardCover.right
                                     right: parent.right
-                                    top: cardPicture.bottom
-                                    leftMargin: 14
-                                    rightMargin: 14
-                                    topMargin: 10
+                                    top: parent.top
+                                    bottom: parent.bottom
+                                    margins: Theme.s4
                                 }
-                                spacing: 3
-                                Text {
-                                    width: parent.width
-                                    text: Manga.seriesTitle(card.modelData.series)
-                                    color: root.textColor
-                                    font.pixelSize: 16
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                }
+                                spacing: 4
+
                                 Row {
-                                    spacing: 12
-                                    Text {
-                                        text: {
-                                            const s = root.series.find(x => x.key === card.modelData.seriesPath);
-                                            return s ? qsTr("%1 of %2 finished").arg(root.finishedCount(s)).arg(s.volumes.length) : "";
-                                        }
-                                        color: root.dimColor
-                                        font.pixelSize: 13
-                                    }
+                                    spacing: 6
                                     KnownLabel {
                                         pct: root.coverage[card.modelData.path]
                                     }
+                                    Chip {
+                                        readonly property string rate: root.seriesRate(card.seriesObj)
+                                        visible: rate.length > 0
+                                        text: rate
+                                        tooltip: qsTr("Your reading speed in this series (characters per hour)")
+                                    }
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 4
+                                    text: card.en.length > 0 ? card.en : card.ja
+                                    color: root.textColor
+                                    font.family: Theme.font
+                                    font.pixelSize: 18
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: (card.en.length > 0 ? card.ja + "  ·  " : "") + Manga.volumeLabel(card.modelData.name)
+                                    color: root.dimColor
+                                    font.family: Theme.font
+                                    font.pixelSize: Theme.caption
+                                    elide: Text.ElideRight
+                                }
+                                Item { Layout.fillHeight: true }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: root.progressText(card.modelData)
+                                        color: root.dimColor
+                                        font.family: Theme.font
+                                        font.pixelSize: Theme.caption
+                                    }
+                                    Text {
+                                        text: card.seriesObj ?
+                                                  qsTr("%1 of %2 volumes finished").arg(root.finishedCount(card.seriesObj)).arg(card.seriesObj.volumes.length) : ""
+                                        color: root.faintColor
+                                        font.family: Theme.font
+                                        font.pixelSize: Theme.caption
+                                    }
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: 3
+                                    radius: 1.5
+                                    color: "#1affffff"
+                                    Rectangle {
+                                        height: parent.height
+                                        radius: parent.radius
+                                        width: parent.width * Math.max(0, Math.min(1, root.progressValue(card.modelData)))
+                                        color: Theme.accent
+                                    }
+                                }
+                                PageButton {
+                                    Layout.topMargin: 6
+                                    active: true
+                                    text: "📖  " + qsTr("Keep reading")
+                                    onClicked: root.read(card.modelData)
                                 }
                             }
                         }
                     }
                 }
 
-                Text {
+                Row {
                     visible: root.series.length > 0
-                    text: qsTr("All series")
-                    color: root.textColor
-                    font.pixelSize: 18
-                    font.bold: true
+                    spacing: 8
+                    Text {
+                        text: qsTr("All series")
+                        color: root.textColor
+                        font.family: Theme.font
+                        font.pixelSize: 18
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        anchors.baseline: parent.children[0].baseline
+                        text: root.series.length === 1 ? qsTr("1 series") : qsTr("%1 series").arg(root.series.length)
+                        color: root.faintColor
+                        font.family: Theme.font
+                        font.pixelSize: Theme.caption
+                    }
                 }
                 Flow {
                     width: parent.width
@@ -961,17 +975,21 @@ Rectangle {
                                 onClicked: root.showSeries(modelData.key, null)
                             }
                             Text {
+                                readonly property string en: root.enTitle(modelData.title)
                                 width: 150
-                                text: modelData.title
+                                text: en.length > 0 ? en : modelData.title
                                 color: root.textColor
-                                font.pixelSize: 12
-                                font.bold: true
+                                font.family: Theme.font
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
                             Text {
                                 width: 150
-                                text: modelData.volumes.length === 1 ? qsTr("1 volume") :
-                                      qsTr("%1 volumes").arg(modelData.volumes.length)
+                                elide: Text.ElideRight
+                                text: (root.enTitle(modelData.title).length > 0 ? modelData.title + "  ·  " : "") +
+                                      (modelData.volumes.length === 1 ? qsTr("1 vol") :
+                                       qsTr("%1 vols").arg(modelData.volumes.length))
                                 color: root.dimColor
                                 font.pixelSize: 11
                             }

@@ -176,6 +176,31 @@ Rectangle {
                                          shows.indexOf(Mal.norm(s.guess)) >= 0) ?? null;
     }
 
+    /* UI refresh: the MAL list entry matched to a local series, or null */
+    property var malCache: []
+    function malFor(series) {
+        if (!series) {
+            return null;
+        }
+        if (root.malCache.length === 0) {
+            root.malCache = MalClient.cachedList();
+        }
+        const matches = MalClient.matches();
+        const names = [Mal.norm(series.title), Mal.norm(series.guess ?? "")];
+        for (const k of Object.keys(matches)) {
+            if (names.indexOf(k.split("|")[0]) >= 0) {
+                const id = matches[k].id;
+                return root.malCache.find(e => e.id === id) ?? null;
+            }
+        }
+        return null;
+    }
+
+    /* "Ep 10" from an episode's short label ("E10") */
+    function epName(e) {
+        return /^E\d/.test(e.short) ? qsTr("Ep %1").arg(e.short.slice(1)) : e.short;
+    }
+
     /* Plays the next episode (or the first) of a MAL entry's local series;
      * false when it has no files here */
     function playMal(malId) {
@@ -202,11 +227,15 @@ Rectangle {
             return qsTr("✓ Finished · %1 of %2").arg(series.watched).arg(series.total);
         }
         if (!series.started) {
-            return series.total === 1 ? qsTr("Not started · 1 episode") :
-                                        qsTr("Not started · %1 episodes").arg(series.total);
+            return qsTr("Not started");
         }
-        const next = series.next ? " · " + series.next.short + (series.resume ? "" : " " + qsTr("next")) : "";
-        return qsTr("%1 of %2").arg(series.watched).arg(series.total) + next;
+        /* "Ep 10 of 131": the episode you're on, out of MAL's count (the
+         * folder may only hold some of the files) */
+        const mal = root.malFor(series);
+        /* on MAL with no episode count yet (still airing): "?" */
+        const total = mal ? (mal.episodes > 0 ? mal.episodes : "?") : series.total;
+        return series.next ? qsTr("%1 of %2").arg(root.epName(series.next)).arg(total) :
+                             qsTr("%1 of %2").arg(series.watched).arg(total);
     }
 
     function nextText(series) {
@@ -215,10 +244,10 @@ Rectangle {
             return "";
         }
         if (series.resume) {
-            return (e.rewatch ? qsTr("%1 · rewatching, resume at %2") : qsTr("%1 · resume at %2"))
-                .arg(e.short).arg(Library.formatTime(e.pos));
+            return e.dur > 0 ? qsTr("%1 · %2 left").arg(root.epName(e)).arg(Library.formatTime(Math.max(0, e.dur - e.pos))) :
+                               qsTr("%1 · resume at %2").arg(root.epName(e)).arg(Library.formatTime(e.pos));
         }
-        return qsTr("%1 · up next").arg(e.short);
+        return qsTr("%1 · up next").arg(root.epName(e));
     }
 
     Connections {
@@ -705,7 +734,7 @@ Rectangle {
                         function padActivate() { root.play(card.modelData.next, false); }
 
                         width: continueFlow.cardWidth
-                        height: cardPicture.height + cardText.implicitHeight + 20
+                        height: cardPicture.height + 2 * card.border.width
                         radius: Theme.radiusCard
                         clip: true
                         color: cardArea.containsMouse || card.padSelected ? root.cardHover : root.cardColor
@@ -731,13 +760,23 @@ Rectangle {
                             series: card.modelData
                         }
 
-                        /* Darker towards the bottom, so the play button stands out */
+                        /* Darker towards the bottom, so the title sits on the art */
                         Rectangle {
                             anchors.fill: cardPicture
                             gradient: Gradient {
-                                GradientStop { position: 0.45; color: "transparent" }
-                                GradientStop { position: 1.0; color: "#b3000000" }
+                                GradientStop { position: 0.35; color: "transparent" }
+                                GradientStop { position: 1.0; color: "#e6000000" }
                             }
+                        }
+
+                        Chip {
+                            visible: card.modelData.next !== null && card.modelData.next.rewatch === true
+                            anchors {
+                                left: cardPicture.left
+                                top: cardPicture.top
+                                margins: 10
+                            }
+                            text: qsTr("Rewatch")
                         }
 
                         /* The episode to resume (green while rewatching) */
@@ -794,12 +833,12 @@ Rectangle {
                         Column {
                             id: cardText
                             anchors {
-                                left: parent.left
-                                right: parent.right
-                                top: cardPicture.bottom
+                                left: cardPicture.left
+                                right: playButton.left
+                                bottom: cardPicture.bottom
                                 leftMargin: 14
-                                rightMargin: 14
-                                topMargin: 10
+                                rightMargin: 10
+                                bottomMargin: 14
                             }
                             spacing: 3
 
@@ -816,7 +855,7 @@ Rectangle {
                             Text {
                                 width: parent.width
                                 text: root.nextText(card.modelData)
-                                color: root.dimColor
+                                color: "#d4d4d8"
                                 font.pixelSize: 13
                                 elide: Text.ElideRight
                             }
@@ -831,12 +870,24 @@ Rectangle {
                 height: 6
             }
 
-            Text {
+            Row {
                 visible: root.seriesList.length > 0
-                text: qsTr("All series")
-                color: root.textColor
-                font.pixelSize: 21
-                font.bold: true
+                spacing: 8
+                Text {
+                    id: allSeriesTitle
+                    text: qsTr("All series")
+                    color: root.textColor
+                    font.family: Theme.font
+                    font.pixelSize: 20
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    anchors.baseline: allSeriesTitle.baseline
+                    text: root.seriesList.length === 1 ? qsTr("1 series") : qsTr("%1 series").arg(root.seriesList.length)
+                    color: root.faintColor
+                    font.family: Theme.font
+                    font.pixelSize: Theme.caption
+                }
             }
 
             Flow {
@@ -938,7 +989,8 @@ Rectangle {
                         Text {
                             width: parent.width
                             text: root.statusText(tile.modelData)
-                            color: tile.modelData.finished ? root.doneColor : root.dimColor
+                            color: tile.modelData.finished ? root.doneColor : root.faintColor
+                            font.family: Theme.font
                             font.pixelSize: 12
                             elide: Text.ElideRight
                         }
@@ -1025,6 +1077,21 @@ Rectangle {
                     Layout.alignment: Qt.AlignVCenter
                     spacing: 8
 
+                    Row {
+                        readonly property var mal: root.malFor(root.current)
+                        visible: mal !== null || (root.current !== null && root.current.next !== null && root.current.next.rewatch === true)
+                        spacing: 6
+                        Chip {
+                            visible: root.current !== null && root.current.next !== null && root.current.next.rewatch === true
+                            text: qsTr("Rewatch")
+                        }
+                        Chip {
+                            visible: parent.mal !== null
+                            tone: "accent"
+                            text: parent.mal ? qsTr("%1 on MAL").arg(Mal.STATUS_LABELS[parent.mal.status] ?? parent.mal.status) : ""
+                        }
+                    }
+
                     Text {
                         Layout.fillWidth: true
                         text: root.current ? root.current.title : ""
@@ -1057,22 +1124,37 @@ Rectangle {
                         elide: Text.ElideMiddle
                     }
 
+                    /* ★ 7.9 · TV · 131 eps · 2015 · Last watched today */
                     Text {
-                        Layout.topMargin: 4
-                        text: root.current ? (root.current.total === 0 ? qsTr("Extras only") :
-                                              qsTr("%1 of %2 watched").arg(root.current.watched).arg(root.current.total) +
-                                              (root.current.lastDate > 0 ?
-                                                   " · " + qsTr("last watched %1").arg(Library.formatDate(root.current.lastDate)) : "")) : ""
-                        color: root.current && root.current.finished ? root.doneColor : root.dimColor
+                        Layout.topMargin: 2
+                        Layout.fillWidth: true
+                        readonly property var mal: root.malFor(root.current)
+                        text: {
+                            const c = root.current;
+                            if (!c) {
+                                return "";
+                            }
+                            const parts = [];
+                            const m = mal;
+                            if (m) {
+                                if (m.mean) parts.push("★ " + Number(m.mean).toFixed(1));
+                                if (m.mediaType) parts.push(m.mediaType === "tv" ? "TV" : m.mediaType.toUpperCase().replace("_", " "));
+                                if (m.episodes > 0) parts.push(qsTr("%1 eps").arg(m.episodes));
+                                if (m.year) parts.push(String(m.year));
+                            } else if (c.total === 0) {
+                                parts.push(qsTr("Extras only"));
+                            } else {
+                                parts.push(c.total === 1 ? qsTr("1 file") : qsTr("%1 files").arg(c.total));
+                            }
+                            if (c.lastDate > 0) {
+                                parts.push(qsTr("Last watched %1").arg(Library.formatDate(c.lastDate)));
+                            }
+                            return parts.join("   ·   ");
+                        }
+                        color: root.dimColor
+                        font.family: Theme.font
                         font.pixelSize: 14
-                    }
-
-                    Bar {
-                        Layout.preferredWidth: 320
-                        visible: root.current !== null && root.current.total > 0
-                        value: root.current ? root.current.watched / Math.max(1, root.current.total) : 0
-                        fill: Theme.accent
-                        color: "#1affffff"
+                        elide: Text.ElideRight
                     }
 
                     Row {
@@ -1102,6 +1184,33 @@ Rectangle {
                             tooltip: qsTr("More")
                             onClicked: seriesMenu.popup()
                         }
+
+                        /* Series progress, labelled: episode you're on / MAL's count */
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            readonly property var mal: root.malFor(root.current)
+                            readonly property int done: mal ? mal.watched : (root.current ? root.current.watched : 0)
+                            readonly property int total: mal ? mal.episodes : (root.current ? root.current.total : 0)
+                            visible: total > 0 || mal !== null
+                            leftPadding: 8
+                            spacing: 5
+                            Text {
+                                textFormat: Text.StyledText
+                                text: qsTr("Series progress") + "  <font color='" + Theme.text + "'><b>" +
+                                      parent.done + " / " + (parent.total > 0 ? parent.total : "?") + "</b></font>"
+                                color: root.faintColor
+                                font.family: Theme.font
+                                font.pixelSize: 12
+                            }
+                            Bar {
+                                width: 180
+                                implicitHeight: 3
+                                color: "#1affffff"
+                                fill: Theme.accent
+                                value: parent.total > 0 ? parent.done / parent.total : 0
+                            }
+                        }
+
                     }
                 }
             }
@@ -1132,10 +1241,26 @@ Rectangle {
                         font.bold: true
                     }
 
-                    Item {
+                    Row {
                         visible: section.modelData.title.length === 0
-                        width: 1
-                        height: 12
+                        topPadding: 18
+                        bottomPadding: 6
+                        spacing: 8
+                        Text {
+                            id: episodesTitle
+                            text: qsTr("Episodes")
+                            color: root.textColor
+                            font.family: Theme.font
+                            font.pixelSize: 20
+                            font.weight: Font.DemiBold
+                        }
+                        Text {
+                            anchors.baseline: episodesTitle.baseline
+                            text: qsTr("in your folder")
+                            color: root.faintColor
+                            font.family: Theme.font
+                            font.pixelSize: Theme.caption
+                        }
                     }
 
                     /* Episodes as a grid of tiles: a whole season at once */
@@ -1144,7 +1269,7 @@ Rectangle {
                         width: section.width
                         spacing: 8
 
-                        readonly property int columns: Math.max(2, Math.floor((width + spacing) / (150 * root.scale + spacing)))
+                        readonly property int columns: Math.max(2, Math.floor((width + spacing) / (180 * root.scale + spacing)))
                         readonly property real tileWidth: (width - (columns - 1) * spacing) / columns
 
                         Repeater {
@@ -1162,10 +1287,9 @@ Rectangle {
                                 function padActivate() { root.play(episodeRow.episode, false); }
 
                                 width: episodeFlow.tileWidth
-                                height: Math.round(78 * root.scale)
-                                radius: 8
-                                color: episodeArea.containsMouse || episodeRow.padSelected ? root.cardHover :
-                                       episodeRow.isNext ? "#2a1f1f" : root.cardColor
+                                height: Math.round(96 * root.scale)
+                                radius: Theme.radiusCard
+                                color: episodeArea.containsMouse || episodeRow.padSelected || episodeRow.isNext ? root.cardHover : root.cardColor
                                 border.color: episodeRow.padSelected ? "white" :
                                               episodeRow.isNext ? root.accent : "transparent"
                                 border.width: 2
@@ -1190,18 +1314,20 @@ Rectangle {
                                     id: numberText
                                     anchors {
                                         left: parent.left
-                                        right: tick.left
+                                        right: parent.right
                                         top: parent.top
                                         leftMargin: 12
-                                        rightMargin: 6
-                                        topMargin: 8
+                                        rightMargin: 12
+                                        topMargin: plain ? Math.round(16 * root.scale) : 30
                                     }
+                                    horizontalAlignment: plain ? Text.AlignHCenter : Text.AlignLeft
                                     readonly property bool plain: episodeRow.episode.num !== null &&
                                                                   episodeRow.episode.num !== undefined
                                     text: plain ? Library.formatNumber(episodeRow.episode.num) : episodeRow.episode.label
-                                    color: episodeRow.episode.done ? "#8a8a8a" : root.textColor
-                                    font.pixelSize: plain ? Math.round(20 * root.scale) : 13
-                                    font.bold: true
+                                    color: episodeRow.episode.done ? root.faintColor : root.textColor
+                                    font.family: Theme.font
+                                    font.pixelSize: plain ? Math.round(26 * root.scale) : 13
+                                    font.weight: Font.DemiBold
                                     elide: Text.ElideRight
                                     maximumLineCount: 2
                                     wrapMode: plain ? Text.NoWrap : Text.Wrap
@@ -1216,21 +1342,23 @@ Rectangle {
                                         rightMargin: 10
                                         topMargin: 10
                                     }
-                                    width: 20
+                                    width: episodeRow.episode.done ? tickLabel.implicitWidth + 14 : 20
                                     height: 20
                                     radius: 10
-                                    color: episodeRow.episode.done ? root.doneColor : "transparent"
-                                    border.color: episodeRow.episode.done ? root.doneColor :
+                                    visible: episodeRow.episode.done || episodeArea.containsMouse || tickArea.containsMouse
+                                    color: episodeRow.episode.done ? "#2646d369" : "transparent"
+                                    border.color: episodeRow.episode.done ? "transparent" :
                                                   tickArea.containsMouse ? root.textColor : "#4a4a4a"
-                                    border.width: 2
+                                    border.width: episodeRow.episode.done ? 0 : 2
 
                                     Text {
+                                        id: tickLabel
                                         anchors.centerIn: parent
-                                        text: "✓"
-                                        visible: episodeRow.episode.done || tickArea.containsMouse
-                                        color: episodeRow.episode.done ? "#141414" : root.dimColor
-                                        font.pixelSize: 12
-                                        font.bold: true
+                                        text: episodeRow.episode.done ? "✓ " + qsTr("Watched") : "✓"
+                                        color: episodeRow.episode.done ? root.doneColor : root.dimColor
+                                        font.family: Theme.font
+                                        font.pixelSize: 10
+                                        font.weight: Font.DemiBold
                                     }
 
                                     MouseArea {
@@ -1257,14 +1385,19 @@ Rectangle {
                                         rightMargin: 4
                                         bottomMargin: progressBar.visible ? 5 : 8
                                     }
-                                    text: episodeRow.isNext && !(root.current && root.current.resume) ? qsTr("up next") :
+                                    readonly property string status: episodeRow.isNext && !(root.current && root.current.resume) ? qsTr("up next") :
                                           episodeRow.episode.rewatch ?
                                               qsTr("rewatching · %1 left").arg(Library.formatTime(episodeRow.episode.dur - episodeRow.episode.pos)) :
                                           episodeRow.episode.progress > 0 ?
                                               qsTr("%1 left").arg(Library.formatTime(episodeRow.episode.dur - episodeRow.episode.pos)) :
                                           episodeRow.episode.done ?
                                               Library.formatDate(episodeRow.episode.watchedDate) : ""
-                                    color: episodeRow.isNext ? "#ff8a8c" : "#6e6e6e"
+                                    textFormat: Text.StyledText
+                                    text: (numberText.plain ? qsTr("Episode %1").arg(numberText.text) : "") +
+                                          (status.length > 0 ? (numberText.plain ? "  " : "") +
+                                              "<font color='" + (episodeRow.isNext ? "#ff8a8c" : Theme.text3) + "'>" + status + "</font>" : "")
+                                    color: root.dimColor
+                                    font.family: Theme.font
                                     font.pixelSize: 11
                                     elide: Text.ElideRight
                                 }
@@ -1304,7 +1437,7 @@ Rectangle {
                                     }
                                     implicitHeight: 3
                                     value: episodeRow.episode.progress
-                                    fill: episodeRow.episode.rewatch ? "#46d369" : "#e5383b"
+                                    fill: Theme.accent
                                 }
 
                                 ToolTip.visible: episodeArea.containsMouse && !tickArea.containsMouse && !moreArea.containsMouse
