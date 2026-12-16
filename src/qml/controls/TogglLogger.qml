@@ -846,65 +846,90 @@ Item {
                     elide: Text.ElideRight
                 }
 
-                /* Toggl row */
-                RowLayout {
-                    visible: prompt.togglShown
-                    spacing: 8
+                /* UI refresh: Toggl and MAL lines in one inset panel */
+                Rectangle {
+                    visible: prompt.togglShown || prompt.malShown
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    implicitWidth: insetColumn.implicitWidth + 2 * Theme.s3
+                    implicitHeight: insetColumn.implicitHeight + 2 * Theme.s2
+                    radius: Theme.radiusButton
+                    color: "#0dffffff"
+                    border.width: 1
+                    border.color: Theme.border
 
-                    PromptSwitch {
-                        id: togglCheck
-                        pad: "x"
-                        enabled: !prompt.sending
-                        text: qsTr("Toggl · log %1 watched").arg(Utils.toTimeString(
-                            prompt.editing ? minutesBox.value * 60 : prompt.seconds))
-                    }
-                    SpinBox {
-                        id: minutesBox
-                        visible: prompt.editing
-                        from: 1
-                        to: 600
-                        editable: true
-                    }
-                    Label {
-                        visible: prompt.editing
-                        text: qsTr("min")
-                    }
-                    LinkButton {
-                        visible: !prompt.editing
-                        enabled: !prompt.sending
-                        text: qsTr("Edit time")
-                        onClicked: {
-                            minutesBox.value = Math.max(1, Math.round(prompt.seconds / 60));
-                            prompt.editing = true;
+                    ColumnLayout {
+                        id: insetColumn
+                        anchors {
+                            fill: parent
+                            leftMargin: Theme.s3
+                            rightMargin: Theme.s3
+                            topMargin: Theme.s2
+                            bottomMargin: Theme.s2
                         }
-                    }
-                }
+                        spacing: 2
 
-                /* MyAnimeList row */
-                RowLayout {
-                    visible: prompt.malShown
-                    spacing: 8
+                        /* Toggl row */
+                        RowLayout {
+                            visible: prompt.togglShown
+                            spacing: 8
 
-                    PromptSwitch {
-                        id: malCheck
-                        pad: "y"
-                        Layout.maximumWidth: 520
-                        enabled: !prompt.sending && prompt.mal !== null && prompt.mal.plan !== null &&
-                                 prompt.mal.plan.change
-                        text: qsTr("MyAnimeList · %1").arg(prompt.malText())
-                    }
-                    /* Already logged: say it's a rewatch instead of just greying out */
-                    Chip {
-                        visible: prompt.mal !== null && prompt.mal.entry !== null && prompt.mal.plan !== null &&
-                                 !prompt.mal.plan.change
-                        text: qsTr("Rewatch")
-                        tooltip: qsTr("This episode is already counted on MyAnimeList")
-                    }
-                    LinkButton {
-                        enabled: !prompt.sending && prompt.mal !== null && prompt.mal.show.length > 0
-                        text: prompt.mal && prompt.mal.entry ? qsTr("Change match") : qsTr("Pick show")
-                        onClicked: malPicker.openFor(prompt.mal.key, prompt.mal.show, prompt.mal.season,
-                                                     prompt.malList, MalClient.matches()[prompt.mal.key])
+                            PromptSwitch {
+                                id: togglCheck
+                                pad: "x"
+                                enabled: !prompt.sending
+                                text: qsTr("Toggl · log %1 watched").arg(Utils.toTimeString(
+                                    prompt.editing ? minutesBox.value * 60 : prompt.seconds))
+                            }
+                            SpinBox {
+                                id: minutesBox
+                                visible: prompt.editing
+                                from: 1
+                                to: 600
+                                editable: true
+                            }
+                            Label {
+                                visible: prompt.editing
+                                text: qsTr("min")
+                            }
+                            LinkButton {
+                                visible: !prompt.editing
+                                enabled: !prompt.sending
+                                text: qsTr("Edit time")
+                                onClicked: {
+                                    minutesBox.value = Math.max(1, Math.round(prompt.seconds / 60));
+                                    prompt.editing = true;
+                                }
+                            }
+                        }
+
+                        /* MyAnimeList row */
+                        RowLayout {
+                            visible: prompt.malShown
+                            spacing: 8
+
+                            PromptSwitch {
+                                id: malCheck
+                                pad: "y"
+                                Layout.maximumWidth: 520
+                                enabled: !prompt.sending && prompt.mal !== null && prompt.mal.plan !== null &&
+                                         prompt.mal.plan.change
+                                text: qsTr("MyAnimeList · %1").arg(prompt.malText())
+                            }
+                            /* Already logged: say it's a rewatch instead of just greying out */
+                            Chip {
+                                visible: prompt.mal !== null && prompt.mal.entry !== null && prompt.mal.plan !== null &&
+                                         !prompt.mal.plan.change
+                                text: qsTr("Rewatch")
+                                tooltip: qsTr("This episode is already counted on MyAnimeList")
+                            }
+                            LinkButton {
+                                enabled: !prompt.sending && prompt.mal !== null && prompt.mal.show.length > 0
+                                text: prompt.mal && prompt.mal.entry ? qsTr("Change match") : qsTr("Pick show")
+                                onClicked: malPicker.openFor(prompt.mal.key, prompt.mal.show, prompt.mal.season,
+                                                             prompt.malList, MalClient.matches()[prompt.mal.key])
+                            }
+                        }
                     }
                 }
 
