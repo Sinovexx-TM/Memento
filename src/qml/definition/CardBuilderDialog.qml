@@ -168,11 +168,13 @@ Dialog {
 
     /**
      * Fork: opens the dialog for a card Yomitan added (no Term).
+     * @param at Optional video time: build from the subtitle list's line at
+     * that time (a held card's moment) instead of the line showing now.
      * @return See openFor.
      */
-    function openForHeadword(text) {
+    function openForHeadword(text, at) {
         root.headwordText = text;
-        return root.openFor(null);
+        return root.openFor(null, at);
     }
 
     /**
@@ -181,8 +183,9 @@ Dialog {
      * @return true if the dialog was opened, false if there are no subtitle
      * lines to build from (the caller should add the card directly).
      */
-    function openFor(term) {
-        const info = AnkiClient.cardBuilderStart();
+    function openFor(term, at) {
+        const info = at !== undefined && at >= 0 ? AnkiClient.cardBuilderStartAt(at)
+                                                 : AnkiClient.cardBuilderStart();
         if (!info.available) {
             return false;
         }

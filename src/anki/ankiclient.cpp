@@ -1194,6 +1194,64 @@ static QVariantList wavPeaks(const QString &path, int bins, double &duration)
 
 QVariantMap AnkiClient::cardBuilderStart() const
 {
+    const MpvSubtitle *sub = m_context->player()->state()->subtitle();
+    const SubtitleListModel *list = m_context->subtitleLists()->primary();
+    if (list == nullptr || sub->text().isEmpty())
+    {
+        return cardBuilderResult(-1, false);
+    }
+
+    /* The current line: the list entry that best matches what is showing */
+    int current = -1;
+    {
+        const std::vector<SubtitleEntry> &items = list->items();
+        double bestDistance = 0.05;
+        for (size_t i = 0; i < items.size(); ++i)
+        {
+            const double distance =
+                std::abs(items[i].start - sub->startTime()) +
+                std::abs(items[i].end - sub->endTime());
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                current = int(i);
+            }
+        }
+    }
+    m_cardBuilderLine = sub->text();
+    return cardBuilderResult(current, true);
+}
+
+QVariantMap AnkiClient::cardBuilderStartAt(double time) const
+{
+    /* The line the time falls in; list times are without the delay */
+    int current = -1;
+    const SubtitleListModel *list = m_context->subtitleLists()->primary();
+    if (list != nullptr)
+    {
+        const double at =
+            time - m_context->player()->state()->subtitle()->delay();
+        const std::vector<SubtitleEntry> &items = list->items();
+        for (size_t i = 0; i < items.size(); ++i)
+        {
+            if (items[i].start <= at + 0.05 && at < items[i].end &&
+                !items[i].text.trimmed().isEmpty())
+            {
+                current = int(i);
+                break;
+            }
+        }
+        if (current >= 0)
+        {
+            m_cardBuilderLine = items[current].text;
+        }
+    }
+    /* No line at that time: nothing to build from (not the selection) */
+    return cardBuilderResult(current, current >= 0);
+}
+
+QVariantMap AnkiClient::cardBuilderResult(int current, bool usable) const
+{
     QVariantMap result;
     result["available"] = false;
     if (profile() != nullptr)
@@ -1203,28 +1261,12 @@ QVariantMap AnkiClient::cardBuilderStart() const
     }
 
     const SubtitleListModel *list = m_context->subtitleLists()->primary();
-    const MpvSubtitle *sub = m_context->player()->state()->subtitle();
-    if (list == nullptr || sub->text().isEmpty())
+    if (list == nullptr || !usable)
     {
         return result;
     }
-    m_cardBuilderLine = sub->text();
     const std::vector<SubtitleEntry> &items = list->items();
     result["count"] = int(items.size());
-
-    /* The current line: the list entry that best matches what is showing */
-    int current = -1;
-    double bestDistance = 0.05;
-    for (size_t i = 0; i < items.size(); ++i)
-    {
-        const double distance = std::abs(items[i].start - sub->startTime()) +
-            std::abs(items[i].end - sub->endTime());
-        if (distance < bestDistance)
-        {
-            bestDistance = distance;
-            current = int(i);
-        }
-    }
 
     /* Lines selected by hand in the subtitle list win over the current one */
     int first = -1;

@@ -713,21 +713,24 @@ MpvPlayer {
         });
     }
 
-    /* Opens the builder at the card's line. A file that has just been
-     * opened shows its subtitle a moment after the frame, so it's tried
-     * again for up to 6 s (seeking to the card again now and then). A card
-     * whose line never shows is never added on its own: it stays in the
-     * list and the review moves on. */
+    /* Opens the builder at the card's line, from the subtitle list at the
+     * card's time. A file just opened may not have its list yet (an .mkv's
+     * whole track takes a few seconds), so it's tried again for up to 6 s.
+     * A card with no line is never added on its own: it stays in the list
+     * and the review moves on. */
     function reviewOpenBuilder(card, tries) {
         if (!root.reviewOpen || root.reviewCurrent !== card.id) {
             return;
         }
-        /* The builder takes the line showing now: the card's moment */
+        /* The video stays at the card's moment (the picture comes from it);
+         * the line comes from the subtitle list at that time, so the
+         * builder opens without waiting for mpv to show it. The retries are
+         * for a list that is still filling (an .mkv just opened). */
         if (!root.state.pause || Math.abs((root.state.timePosition ?? -100) - card.pos) > 0.5) {
             root.controller.pause();
             root.controller.seek(card.pos);
         } else {
-            if (overlayCardBuilder.openForHeadword(card.word)) {
+            if (overlayCardBuilder.openForHeadword(card.word, card.pos)) {
                 return;
             }
         }

@@ -360,6 +360,18 @@ public:
     Q_INVOKABLE QVariantMap cardBuilderStart() const;
 
     /**
+     * @brief Fork: cardBuilderStart() for the line at a time in the video
+     * (a held card's moment), read from the subtitle list instead of the
+     * line mpv shows, so a review needn't wait for the line to appear.
+     *
+     * @param time Video time in seconds (with the subtitle delay).
+     * @return As cardBuilderStart(); available is false when the list has
+     * no line at that time.
+     */
+    [[nodiscard]]
+    Q_INVOKABLE QVariantMap cardBuilderStartAt(double time) const;
+
+    /**
      * @brief Gets one line of the primary subtitle list.
      *
      * @param row The row in the list.
@@ -481,6 +493,16 @@ private slots:
     void updateSubtitleFilterRegex(const QString &filter);
 
 private:
+    /**
+     * @brief Fork: the card builder's start info around a row of the
+     * primary subtitle list (cardBuilderStart, cardBuilderStartAt).
+     *
+     * @param current Row of the current line, -1 for none.
+     * @param usable false for nothing to build from.
+     */
+    [[nodiscard]]
+    QVariantMap cardBuilderResult(int current, bool usable) const;
+
     /**
      * @brief Add a note to Anki using an Anki::Note::Context
      *
