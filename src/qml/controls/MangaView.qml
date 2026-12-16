@@ -45,12 +45,14 @@ Rectangle {
         .sort((a, b) => (root.history[b.path].lastDate ?? 0) - (root.history[a.path].lastDate ?? 0))
         .slice(0, 8)
 
-    readonly property color textColor: "#f2f2f2"
-    readonly property color dimColor: "#a3a3a3"
-    readonly property color faintColor: "#6e6e6e"
-    readonly property color cardColor: "#1f1f1f"
-    readonly property color cardHover: "#2b2b2b"
-    readonly property color red: "#e50914"
+    readonly property color textColor: Theme.text
+    readonly property color dimColor: Theme.text2
+    readonly property color faintColor: Theme.text3
+    readonly property color cardColor: Theme.surface
+    readonly property color cardHover: Theme.raised
+    readonly property color red: Theme.accent
+    /* the mokuro note's "no text yet" state, hidden with × (this session) */
+    property bool noticeDismissed: false
 
     visible: false
 
@@ -416,7 +418,7 @@ Rectangle {
         implicitWidth: 34
         implicitHeight: 34
         radius: 8
-        color: hiconArea.containsMouse ? "#3a3a3f" : "#222222"
+        color: hiconArea.containsMouse ? Theme.raised : "transparent"
         Image {
             visible: hicon.icon.length > 0
             anchors.centerIn: parent
@@ -491,24 +493,13 @@ Rectangle {
     }
 
     /* "NN% known" with a coloured dot */
-    component KnownLabel: Row {
-        id: known
+    component KnownLabel: Chip {
         property var pct: undefined
-        visible: known.pct !== undefined
-        spacing: 6
-        Rectangle {
-            anchors.verticalCenter: parent.verticalCenter
-            width: 8
-            height: 8
-            radius: 4
-            color: known.pct !== undefined ? root.coverageColor(known.pct) : "transparent"
-        }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: known.pct !== undefined ? qsTr("%1% known").arg(known.pct) : ""
-            color: root.textColor
-            font.pixelSize: 13
-        }
+        visible: pct !== undefined
+        dot: true
+        tone: pct === undefined ? "neutral" : pct >= 85 ? "success" : pct >= 75 ? "warning" : "danger"
+        text: pct !== undefined ? qsTr("%1% known").arg(pct) : ""
+        tooltip: qsTr("Words in this volume you already know")
     }
 
     /* A series cover with its title (home grid) */
@@ -612,19 +603,19 @@ Rectangle {
         }
 
         HeaderIcon {
-            glyph: "🗀"
+            icon: "lucide-folder"
             tip: qsTr("Manga folder…")
             onClicked: folderDialog.open()
         }
 
         HeaderIcon {
-            glyph: "⟳"
+            icon: "lucide-refresh"
             tip: qsTr("Refresh")
             onClicked: root.refresh()
         }
 
         HeaderIcon {
-            icon: "settings"
+            icon: "lucide-settings"
             tip: qsTr("Manga settings")
             onClicked: root.player.openOptions("manga")
         }
@@ -648,11 +639,11 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             visible: MangaLibrary.running || MangaLibrary.lastError.length > 0 ||
-                     root.mokuroStatus.length > 0 || root.undone.length > 0
-            implicitHeight: jobColumn.implicitHeight + 18
-            radius: 9
-            color: "#1c1c20"
-            border.color: "#2a2a2f"
+                     ((root.mokuroStatus.length > 0 || root.undone.length > 0) && !root.noticeDismissed)
+            implicitHeight: jobColumn.implicitHeight + 14
+            radius: Theme.radiusCard
+            color: Theme.surface
+            border.color: Theme.border
 
             ColumnLayout {
                 id: jobColumn
@@ -660,8 +651,8 @@ Rectangle {
                     fill: parent
                     leftMargin: 12
                     rightMargin: 10
-                    topMargin: 9
-                    bottomMargin: 9
+                    topMargin: 7
+                    bottomMargin: 7
                 }
                 spacing: 6
 
@@ -672,13 +663,14 @@ Rectangle {
                         width: 7
                         height: 7
                         radius: 3.5
-                        color: MangaLibrary.lastError.length > 0 ? "#e5383b" :
-                               MangaLibrary.running ? "#46d369" : "#ef9f27"
+                        color: MangaLibrary.lastError.length > 0 ? Theme.danger :
+                               MangaLibrary.running ? Theme.accent : Theme.warning
                     }
                     Text {
                         Layout.fillWidth: true
-                        color: "#cfcfcf"
-                        font.pixelSize: 13
+                        color: Theme.text2
+                        font.family: Theme.font
+                        font.pixelSize: Theme.caption
                         elide: Text.ElideRight
                         text: {
                             if (MangaLibrary.jobKind === "install") {
@@ -718,19 +710,29 @@ Rectangle {
                         text: qsTr("Install mokuro")
                         onClicked: MangaLibrary.installMokuro()
                     }
+                    IconButton {
+                        visible: !MangaLibrary.running && MangaLibrary.lastError.length === 0
+                        width: 28
+                        height: 28
+                        iconSize: 14
+                        icon: "lucide-x"
+                        tooltip: qsTr("Hide until next time")
+                        onClicked: root.noticeDismissed = true
+                    }
                 }
                 /* Progress of the running volume */
                 Rectangle {
                     Layout.fillWidth: true
                     visible: MangaLibrary.running
-                    height: 4
-                    radius: 2
-                    color: "#33ffffff"
+                    height: 3
+                    radius: 1.5
+                    color: "#1affffff"
                     Rectangle {
                         height: parent.height
-                        radius: 2
+                        radius: 1.5
                         width: MangaLibrary.jobTotal > 0 ? parent.width * MangaLibrary.jobDone / MangaLibrary.jobTotal : parent.width * 0.15
-                        color: "#46d369"
+                        color: Theme.accent
+                        Behavior on width { NumberAnimation { duration: Theme.normal } }
                     }
                 }
                 Text {

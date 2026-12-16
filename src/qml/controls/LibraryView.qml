@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
+import QtQuick.Effects
 import QtQuick.Layouts
 import Ripose.Memento
 
@@ -463,7 +464,7 @@ Rectangle {
 
         color: series && series.poster.length > 0 && image.status === Image.Ready ?
                    "#262a33" : Qt.hsla(Library.tileHue(series ? series.title : ""), 0.45, 0.28, 1)
-        radius: 6
+        radius: 8
         clip: true
 
         Image {
@@ -687,7 +688,7 @@ Rectangle {
                 width: parent.width
                 spacing: 18
 
-                readonly property int columns: Math.max(1, Math.floor((width + spacing) / (300 * root.scale + spacing)))
+                readonly property int columns: Math.max(1, Math.floor((width + spacing) / (250 * root.scale + spacing)))
                 readonly property real cardWidth: (width - (columns - 1) * spacing) / columns
 
                 Repeater {
@@ -705,7 +706,7 @@ Rectangle {
 
                         width: continueFlow.cardWidth
                         height: cardPicture.height + cardText.implicitHeight + 20
-                        radius: 10
+                        radius: Theme.radiusCard
                         clip: true
                         color: cardArea.containsMouse || card.padSelected ? root.cardHover : root.cardColor
                         border.color: card.padSelected ? "white" :
@@ -762,10 +763,13 @@ Rectangle {
                                 rightMargin: 12
                                 bottomMargin: 14
                             }
-                            width: 50
-                            height: 50
-                            radius: 25
-                            color: playArea.containsMouse ? "#ff1f2a" : "#e50914"
+                            width: 44
+                            height: 44
+                            radius: 22
+                            color: playArea.containsMouse ? Theme.accentHover : Theme.accent
+                            /* only on hover (or controller focus) */
+                            opacity: cardArea.containsMouse || playArea.containsMouse || card.padSelected ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
 
                             PlayGlyph {
                                 anchors.centerIn: parent
@@ -803,8 +807,9 @@ Rectangle {
                                 width: parent.width
                                 text: card.modelData.title
                                 color: root.textColor
-                                font.pixelSize: 16
-                                font.bold: true
+                                font.family: Theme.font
+                                font.pixelSize: 15
+                                font.weight: Font.DemiBold
                                 elide: Text.ElideRight
                             }
 
@@ -855,6 +860,8 @@ Rectangle {
                         Item {
                             width: root.posterWidth
                             height: Math.round(root.posterWidth * 1.5)
+                            scale: tileArea.containsMouse ? 1.03 : 1
+                            Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
 
                             Poster {
                                 anchors.fill: parent
@@ -871,7 +878,8 @@ Rectangle {
                                 }
                                 radius: 0
                                 value: tile.modelData.watched / Math.max(1, tile.modelData.total)
-                                color: "#80000000"
+                                color: "#99000000"
+                                implicitHeight: 3
                             }
 
                             /* Finished */
@@ -904,7 +912,7 @@ Rectangle {
                                 color: "transparent"
                                 border.color: "white"
                                 border.width: 2
-                                visible: tileArea.containsMouse || tile.padSelected
+                                visible: tile.padSelected
                             }
 
                             MouseArea {
@@ -957,6 +965,43 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { }
 
+        /* UI refresh: the poster, blurred, behind the top of the page */
+        Item {
+            id: heroBackdrop
+            x: 0
+            y: -14
+            width: seriesFlick.width
+            height: Math.round(380 * root.scale)
+            clip: true
+
+            Image {
+                id: heroImage
+                anchors.fill: parent
+                source: root.current ? root.current.poster : ""
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                sourceSize.width: 400
+                visible: false
+            }
+            MultiEffect {
+                anchors.fill: parent
+                source: heroImage
+                visible: heroImage.status === Image.Ready
+                blurEnabled: true
+                blurMax: 64
+                blur: 1.0
+                saturation: -0.1
+                opacity: 0.35
+            }
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 1.0; color: Theme.bg }
+                }
+            }
+        }
+
         Column {
             id: seriesColumn
             x: root.margin
@@ -984,8 +1029,9 @@ Rectangle {
                         Layout.fillWidth: true
                         text: root.current ? root.current.title : ""
                         color: root.textColor
+                        font.family: Theme.font
                         font.pixelSize: 32
-                        font.bold: true
+                        font.weight: Font.Bold
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -1025,7 +1071,8 @@ Rectangle {
                         Layout.preferredWidth: 320
                         visible: root.current !== null && root.current.total > 0
                         value: root.current ? root.current.watched / Math.max(1, root.current.total) : 0
-                        fill: root.current && root.current.finished ? "#46d369" : "#e5383b"
+                        fill: Theme.accent
+                        color: "#1affffff"
                     }
 
                     Row {
@@ -1045,16 +1092,15 @@ Rectangle {
                             onClicked: root.play(root.current.next, false)
                         }
 
-                        PageButton {
-                            implicitHeight: 44
-                            text: qsTr("Rename")
-                            onClicked: renameDialog.openFor(root.current)
-                        }
-
-                        PageButton {
-                            implicitHeight: 44
-                            text: qsTr("Change poster…")
-                            onClicked: posterDialog.openFor(root.current)
+                        /* Rename / Change poster moved into one ⋯ menu */
+                        IconButton {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 44
+                            height: 44
+                            outlined: true
+                            icon: "lucide-more"
+                            tooltip: qsTr("More")
+                            onClicked: seriesMenu.popup()
                         }
                     }
                 }
@@ -1270,6 +1316,12 @@ Rectangle {
                 }
             }
         }
+    }
+
+    DarkMenu {
+        id: seriesMenu
+        Action { text: qsTr("Rename…"); onTriggered: renameDialog.openFor(root.current) }
+        Action { text: qsTr("Change poster…"); onTriggered: posterDialog.openFor(root.current) }
     }
 
     DarkMenu {
