@@ -78,111 +78,13 @@ Dialog {
     readonly property bool canAddPrevious: root.firstRow > 0
     readonly property bool canAddNext: root.lastRow >= 0 && root.lastRow < root.totalRows - 1
 
-    /* Fork: with an embedded subtitle track Memento only lists the lines
-     * played so far (after a resume or a seek the lines around the hovered
-     * one can be missing). The highlight helper reads the whole track from
-     * the file (POST /track); its lines fill the gaps in Memento's list,
-     * which then becomes mergedRows. Set with useTrack() before opening;
-     * no track or no helper = Memento's list as before. */
-    property string trackFile: ""
-    property int trackStream: -1
-    property real trackDelay: 0
-    property var mergedRows: null
-    property int trackRequest: 0
-    readonly property int totalRows: root.mergedRows ? root.mergedRows.length : root.rowCount
+    /* Memento's list holds the whole track: an external file is read when
+     * it loads, an embedded one through the highlight helper (see
+     * SubtitleListManager::readEmbeddedTrack) */
+    readonly property int totalRows: root.rowCount
 
-    /* The embedded track playing in a player state (its index among the
-     * file's own subtitle streams; mpv lists those first, in file order),
-     * or none for an external file */
-    function useTrack(state) {
-        root.trackFile = "";
-        root.trackStream = -1;
-        root.trackDelay = 0;
-        if (!state) {
-            return;
-        }
-        const tracks = state.subtitleTracks;
-        let index = 0;
-        for (let i = 0; i < tracks.length; ++i) {
-            if (tracks[i].id === state.sid) {
-                if (!tracks[i].external) {
-                    root.trackFile = state.path || "";
-                    root.trackStream = index;
-                    root.trackDelay = state.subtitle ? state.subtitle.delay : 0;
-                }
-                return;
-            }
-            if (!tracks[i].external) {
-                ++index;
-            }
-        }
-    }
-
-    /* Merges the file's lines into Memento's list, keeping the chosen
-     * lines chosen */
-    function loadTrackLines() {
-        root.mergedRows = null;
-        const request = ++root.trackRequest;
-        if (root.trackStream < 0 || root.trackFile.length === 0 || root.rowCount === 0) {
-            return;
-        }
-        const xhr = new XMLHttpRequest();
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState !== XMLHttpRequest.DONE || request !== root.trackRequest ||
-                xhr.status !== 200 || !root.visible || root.mergedRows !== null) {
-                return;
-            }
-            let fileLines = [];
-            try {
-                fileLines = JSON.parse(xhr.responseText).lines || [];
-            } catch (e) {
-                return;
-            }
-            if (fileLines.length === 0) {
-                return;
-            }
-            /* Memento's own lines stay as they are (same text as before);
-             * a file line is added when no listed line starts at its time */
-            const rows = [];
-            for (let i = 0; i < root.rowCount; ++i) {
-                const line = AnkiClient.cardBuilderLine(i);
-                if (line.start !== undefined) {
-                    rows.push({ text: line.text ?? "", start: line.start, end: line.end, own: i });
-                }
-            }
-            const listed = rows.map(r => r.start);
-            for (const line of fileLines) {
-                const start = line.start + root.trackDelay;
-                if (!listed.some(t => Math.abs(t - start) < 0.06)) {
-                    rows.push({ text: line.text, start: start, end: line.end + root.trackDelay, own: -1 });
-                }
-            }
-            rows.sort((x, y) => x.start - y.start);
-            /* Same lines chosen, at their new row numbers */
-            const rowOf = own => rows.findIndex(r => r.own === own);
-            const first = rowOf(root.firstRow);
-            const last = rowOf(root.lastRow);
-            const origFirst = rowOf(root.origFirst);
-            const origLast = rowOf(root.origLast);
-            if (first < 0 || last < 0 || origFirst < 0 || origLast < 0) {
-                return;
-            }
-            root.mergedRows = rows;
-            root.firstRow = first;
-            root.lastRow = last;
-            root.origFirst = origFirst;
-            root.origLast = origLast;
-        };
-        xhr.open("POST", "http://127.0.0.1:8766/track");
-        xhr.setRequestHeader("Content-Type", "application/json");
-        xhr.send(JSON.stringify({ file: root.trackFile, stream: root.trackStream }));
-    }
-
-    /* A line by row: the merged list once there is one, else Memento's */
+    /* A line by row, from Memento's list */
     function lineAt(row) {
-        if (root.mergedRows) {
-            return row >= 0 && row < root.mergedRows.length ? root.mergedRows[row] : {};
-        }
         return AnkiClient.cardBuilderLine(row);
     }
 
@@ -296,7 +198,6 @@ Dialog {
         root.lastRow = info.last;
         root.origFirst = info.first;
         root.origLast = info.last;
-        root.loadTrackLines();
 
         sentenceArea.text = root.joinedText();
 

@@ -331,7 +331,6 @@ MpvPlayer {
         if (!reading && MementoSettings.searchCardBuilder)
         {
             overlayCardBuilder.noteTime = time;
-            overlayCardBuilder.useTrack(root.state);
             if (overlayCardBuilder.openForHeadword(root.headwordOf(info.fields ?? {})))
             {
                 return;
@@ -695,7 +694,6 @@ MpvPlayer {
             root.controller.pause();
             root.controller.seek(card.pos);
         } else {
-            overlayCardBuilder.useTrack(root.state);
             if (overlayCardBuilder.openForHeadword(card.word)) {
                 return;
             }

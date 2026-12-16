@@ -58,9 +58,10 @@ Item {
     /*
      * "88% known": share of the episode's words you know, from the word
      * highlighting helper (SinoSensei's highlight_server.py, started by the
-     * Yomitan overlay on port 8766; no helper = no line). An external
-     * subtitle file is read whole when the episode loads; an embedded track is
-     * read whole from the video file by the helper (see embeddedStream).
+     * Yomitan overlay on port 8766; no helper = no line). Memento's list
+     * holds the whole track once it is read (external file on load, embedded
+     * track through the helper: SubtitleListManager::readEmbeddedTrack); until
+     * then the helper is asked to read the embedded track from the file.
      */
     property string coverageText: ""
     property int coveragePct: 0
@@ -68,9 +69,8 @@ Item {
     property int coverageRequest: 0
 
     /* Embedded subtitle track: its index among the file's own subtitle
-     * streams (mpv numbers those first, in file order), else -1. The helper
-     * reads that track whole from the file: Memento only knows the lines
-     * played so far, which after a resume can be a single line. */
+     * streams (mpv numbers those first, in file order), else -1. Only used
+     * while Memento's list doesn't hold the whole track yet. */
     function embeddedStream() {
         const tracks = root.player.state.subtitleTracks;
         const sid = root.player.state.sid;
@@ -98,6 +98,16 @@ Item {
         function onPathChanged() { coverageWarmup.restart(); }
         function onSidChanged() { coverageWarmup.restart(); }
     }
+    /* Ask again from the list once it holds the whole track */
+    Connections {
+        target: SubtitleLists.primary
+        ignoreUnknownSignals: true
+        function onCompleteChanged() {
+            if (SubtitleLists.primary && SubtitleLists.primary.complete) {
+                root.updateCoverage();
+            }
+        }
+    }
 
     function updateCoverage() {
         const path = root.player.state.path || "";
@@ -116,7 +126,7 @@ Item {
                 lines.push(text);
             }
         }
-        const stream = root.embeddedStream();
+        const stream = model.complete ? -1 : root.embeddedStream();
         if (lines.length === 0 && stream < 0) {
             return;
         }
