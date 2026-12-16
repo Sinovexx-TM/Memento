@@ -21,6 +21,7 @@
 #include "setting/settings.h"
 
 #include <QDir>
+#include <QMetaProperty>
 #include <QMetaType>
 #include <QSettings>
 #include <QVariant>
@@ -91,7 +92,163 @@ Settings::Settings(QObject *parent) : QObject(parent)
     m_audioSource.sources = new AudioSourceModel(this);
     m_keybind.keybinds = new KeybindProfileModel(this);
 
+    /* Fork: the members hold their defaults until load(); remember them,
+     * then watch every user-facing property */
+    const QMetaObject *meta = metaObject();
+    const int slot = meta->indexOfSlot("handleAnyChange()");
+    for (int i = meta->propertyOffset(); i < meta->propertyCount(); ++i)
+    {
+        const QMetaProperty prop = meta->property(i);
+        if (!isUserSetting(prop.name()))
+        {
+            continue;
+        }
+        m_defaults.insert(prop.name(), prop.read(this));
+        if (prop.hasNotifySignal())
+        {
+            QMetaObject::connect(
+                this, prop.notifySignalIndex(), this, slot
+            );
+        }
+    }
+
     load();
+
+    for (auto it = m_defaults.cbegin(); it != m_defaults.cend(); ++it)
+    {
+        m_values.insert(it.key(), property(qPrintable(it.key())));
+    }
+
+    m_saveTimer.setSingleShot(true);
+    m_saveTimer.setInterval(500);
+    connect(&m_saveTimer, &QTimer::timeout, this, [this] { write(); });
+    m_ready = true;
+}
+
+bool Settings::isUserSetting(const QString &name)
+{
+    return name.startsWith("application") || name.startsWith("behavior") ||
+        name.startsWith("search") || name.startsWith("interface") ||
+        name.startsWith("ocr") || name.startsWith("subtitleList");
+}
+
+void Settings::handleAnyChange()
+{
+    /* load() in the constructor isn't a change */
+    if (!m_ready)
+    {
+        return;
+    }
+    const QMetaObject *meta = metaObject();
+    const int signal = senderSignalIndex();
+    QString name;
+    for (int i = meta->propertyOffset(); i < meta->propertyCount(); ++i)
+    {
+        const QMetaProperty prop = meta->property(i);
+        if (prop.notifySignalIndex() == signal && isUserSetting(prop.name()))
+        {
+            name = prop.name();
+            break;
+        }
+    }
+    if (name.isEmpty())
+    {
+        return;
+    }
+
+    const QVariant before = m_values.value(name);
+    const QVariant now = property(qPrintable(name));
+    if (before == now)
+    {
+        return;
+    }
+    m_values.insert(name, now);
+
+    if (!m_restoring)
+    {
+        /* Quick changes to one setting (a slider drag) are one change */
+        const qint64 time = QDateTime::currentMSecsSinceEpoch();
+        if (!m_undo.isEmpty() && m_undo.last().name == name &&
+            time - m_undo.last().at < 1500)
+        {
+            m_undo.last().at = time;
+        }
+        else
+        {
+            m_undo.append(UndoEntry{name, before, time});
+            if (m_undo.size() > 50)
+            {
+                m_undo.removeFirst();
+            }
+        }
+    }
+
+    m_saveTimer.start();
+    emit settingChanged(name);
+    emit changedFromDefaultChanged();
+}
+
+bool Settings::undoLast()
+{
+    if (m_undo.isEmpty())
+    {
+        return false;
+    }
+    const UndoEntry entry = m_undo.takeLast();
+    m_restoring = true;
+    setProperty(qPrintable(entry.name), entry.before);
+    m_restoring = false;
+    return true;
+}
+
+QStringList Settings::changedFromDefault() const
+{
+    QStringList names;
+    for (auto it = m_defaults.cbegin(); it != m_defaults.cend(); ++it)
+    {
+        if (property(qPrintable(it.key())) != it.value())
+        {
+            names.append(it.key());
+        }
+    }
+    return names;
+}
+
+void Settings::resetToDefault(const QString &name)
+{
+    auto it = m_defaults.constFind(name);
+    if (it == m_defaults.cend())
+    {
+        return;
+    }
+    setProperty(qPrintable(name), *it);
+}
+
+QString Settings::describeValue(const QString &name) const
+{
+    const QVariant value = property(qPrintable(name));
+    switch (value.typeId())
+    {
+    case QMetaType::Bool:
+        return value.toBool() ? tr("on") : tr("off");
+    case QMetaType::QFont:
+    {
+        const QFont font = value.value<QFont>();
+        return QString("%1 %2").arg(font.family()).arg(font.pointSize());
+    }
+    case QMetaType::QColor:
+        return value.value<QColor>().name(QColor::HexArgb);
+    case QMetaType::Double:
+        return QString::number(value.toDouble(), 'g', 4);
+    default:
+        break;
+    }
+    if (value.canConvert<QString>())
+    {
+        const QString text = value.toString();
+        return text.size() > 40 ? text.left(39) + "…" : text;
+    }
+    return QString();
 }
 
 Settings::~Settings()

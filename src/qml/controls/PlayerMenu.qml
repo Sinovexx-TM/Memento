@@ -9,9 +9,11 @@ MenuBar {
     id: root
 
     /* Opens the settings page (also used by the Library screen), with a
-     * still of the video for the subtitle preview */
-    function openOptions() {
+     * still of the video for the subtitle preview. page: a section's key
+     * ("manga", "subtitles", ...) to open at, or nothing for the start */
+    function openOptions(page) {
         if (optionsWindow.opened) {
+            optionsWindow.showSection(page ?? "");
             return;
         }
         let frame = "";
@@ -22,6 +24,7 @@ MenuBar {
             }
         }
         optionsWindow.frame = frame;
+        optionsWindow.showSection(page ?? "");
         optionsWindow.show();
         optionsWindow.requestActivate();
     }
@@ -504,11 +507,6 @@ MenuBar {
         title: qsTr("&Tools")
         width: Math.max(contentWidth + leftPadding + rightPadding, root.minimumMenuWidth)
 
-        Action {
-            text: qsTr("&Controls")
-            onTriggered: controllerDialog.open()
-        }
-
         /* Fork: the Yomitan overlay */
         Action {
             text: qsTr("&Yomitan Settings")
@@ -713,23 +711,6 @@ MenuBar {
 
     OptionsWindow {
         id: optionsWindow
-    }
-
-    /* Tools > Controls: the controller layout over the video */
-    Dialog {
-        id: controllerDialog
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(parent ? parent.width - 60 : 1200, 1300)
-        modal: true
-        title: qsTr("Controller")
-        standardButtons: Dialog.Close
-        onAboutToShow: Utils.modalDialogs += 1
-        onClosed: Utils.modalDialogs -= 1
-
-        ControllerDiagram {
-            width: controllerDialog.availableWidth
-        }
     }
 
     AboutWindow {

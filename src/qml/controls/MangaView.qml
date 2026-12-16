@@ -24,8 +24,6 @@ Rectangle {
     readonly property var current: root.series.find(s => s.key === root.currentKey) ?? null
     property string mokuroStatus: ""
     property bool mokuroInstalled: true
-    /* Settings dialog: waiting for MangaLibrary.mokuroChecked */
-    property bool mokuroChecking: false
     /* Opened from the Library (or with no video): the arrow goes back there */
     readonly property bool hasFile: (root.player.state.path ?? "").length > 0
 
@@ -278,6 +276,10 @@ Rectangle {
 
     Connections {
         target: MangaLibrary
+        /* The folder can be changed in Settings › Manga */
+        function onRootChanged() {
+            root.refresh();
+        }
         function onVolumeFinished(path, success, error) {
             root.refresh();
             root.requestCoverage(root.selected);
@@ -289,7 +291,6 @@ Rectangle {
             }
         }
         function onMokuroChecked(installed, detail) {
-            root.mokuroChecking = false;
             root.mokuroInstalled = installed;
             root.mokuroStatus = installed ? detail : qsTr("mokuro isn't installed for this Python. %1").arg(detail);
         }
@@ -625,7 +626,7 @@ Rectangle {
         HeaderIcon {
             icon: "settings"
             tip: qsTr("Manga settings")
-            onClicked: settingsDialog.open()
+            onClicked: root.player.openOptions("manga")
         }
     }
 
@@ -1437,245 +1438,4 @@ Rectangle {
         }
     }
 
-    DarkDialog {
-        id: settingsDialog
-        width: Math.min(parent.width - 40, 520)
-
-        onOpened: {
-            pythonField.text = MangaLibrary.python;
-            root.mokuroChecking = true;
-            MangaLibrary.checkMokuro();
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 0
-
-            Label {
-                Layout.bottomMargin: 10
-                text: qsTr("Manga settings")
-                color: "white"
-                font.pixelSize: 18
-                font.bold: true
-            }
-
-            /* Python */
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 6
-                Layout.bottomMargin: 8
-                spacing: 12
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 1
-                    Label {
-                        text: qsTr("Python")
-                        color: "#eeeeee"
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Label.WordWrap
-                        text: qsTr("mokuro reads the text in the pages; Memento starts it for you. Each volume takes a few minutes (much longer without a graphics card).")
-                        color: "#8a8a90"
-                        font.pixelSize: 11
-                    }
-                }
-                TextField {
-                    id: pythonField
-                    Layout.preferredWidth: 170
-                    placeholderText: "python"
-                    color: "#eeeeee"
-                    background: Rectangle {
-                        radius: 7
-                        color: "#111114"
-                        border.color: pythonField.activeFocus ? "#8a8a90" : "#33333a"
-                    }
-                    onEditingFinished: {
-                        if (MangaLibrary.python !== text) {
-                            MangaLibrary.python = text;
-                            root.mokuroChecking = true;
-                            MangaLibrary.checkMokuro();
-                        }
-                    }
-                }
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: "#26262b"
-            }
-
-            /* mokuro: checked when this opens */
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 8
-                Layout.bottomMargin: 8
-                spacing: 10
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 1
-                    Label {
-                        text: qsTr("mokuro")
-                        color: "#eeeeee"
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        visible: !root.mokuroChecking && root.mokuroStatus.length > 0
-                        wrapMode: Label.WordWrap
-                        text: root.mokuroStatus
-                        color: "#8a8a90"
-                        font.pixelSize: 11
-                    }
-                }
-                Label {
-                    text: root.mokuroChecking ? qsTr("checking…") :
-                          root.mokuroInstalled ? qsTr("installed ✓") : qsTr("not found")
-                    color: root.mokuroChecking ? "#8a8a90" : root.mokuroInstalled ? "#7fe39b" : "#ff8a8c"
-                }
-                OutlineButton {
-                    visible: !root.mokuroChecking && !root.mokuroInstalled
-                    enabled: !MangaLibrary.running
-                    text: qsTr("Install")
-                    onClicked: {
-                        MangaLibrary.python = pythonField.text;
-                        MangaLibrary.installMokuro();
-                        settingsDialog.close();
-                    }
-                }
-                LinkText {
-                    visible: !root.mokuroChecking
-                    text: qsTr("Check again")
-                    onClicked: {
-                        MangaLibrary.python = pythonField.text;
-                        root.mokuroChecking = true;
-                        MangaLibrary.checkMokuro();
-                    }
-                }
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                height: 1
-                color: "#26262b"
-            }
-
-            /* Reading sessions file */
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 8
-                Layout.bottomMargin: 10
-                spacing: 10
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 1
-                    Label {
-                        text: qsTr("Reading sessions")
-                        color: "#eeeeee"
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: MangaLibrary.sessionsPath
-                        color: "#8a8a90"
-                        font.pixelSize: 11
-                        elide: Text.ElideMiddle
-                    }
-                }
-                LinkText {
-                    text: qsTr("Open folder")
-                    onClicked: {
-                        const p = String(MangaLibrary.sessionsPath).replace(/\\/g, "/");
-                        Qt.openUrlExternally("file:///" + p.substring(0, p.lastIndexOf("/")));
-                    }
-                }
-            }
-
-            /* Reader keys */
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: keyGrid.implicitHeight + 20
-                radius: 9
-                color: "#141417"
-                GridLayout {
-                    id: keyGrid
-                    anchors {
-                        fill: parent
-                        margins: 10
-                    }
-                    columns: 2
-                    columnSpacing: 12
-                    rowSpacing: 5
-                    Repeater {
-                        model: [
-                            ["←", qsTr("next page (or click the black edge on the left)")],
-                            ["→", qsTr("back (or click the black edge on the right)")],
-                            ["D", qsTr("one / two pages")],
-                            [qsTr("wheel"), qsTr("zoom (or click the page); drag to move")],
-                            ["Esc", qsTr("back to the library")]
-                        ]
-                        delegate: Item {
-                            required property var modelData
-                            Layout.columnSpan: 2
-                            Layout.fillWidth: true
-                            implicitHeight: 20
-                            Rectangle {
-                                id: keyCap
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.max(26, keyText.implicitWidth + 12)
-                                height: 18
-                                radius: 4
-                                color: "#2a2a30"
-                                Text {
-                                    id: keyText
-                                    anchors.centerIn: parent
-                                    text: modelData[0]
-                                    color: "#eeeeee"
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                }
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                x: 64
-                                width: parent.width - 64
-                                text: modelData[1]
-                                color: "#aaaaaa"
-                                font.pixelSize: 12
-                                elide: Text.ElideRight
-                            }
-                        }
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 14
-                Item {
-                    Layout.fillWidth: true
-                }
-                PageButton {
-                    text: qsTr("Done")
-                    active: true
-                    radius: 9
-                    implicitHeight: 34
-                    onClicked: settingsDialog.close()
-                }
-            }
-        }
-    }
-
-    /* Underlined grey text button */
-    component LinkText: Text {
-        id: link
-        signal clicked()
-        color: linkArea.containsMouse ? "#ffffff" : "#bbbbbb"
-        font.underline: true
-        font.pixelSize: 12
-        MouseArea {
-            id: linkArea
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: link.clicked()
-        }
-    }
 }

@@ -48,6 +48,16 @@ Page {
     header: ColumnLayout {
         spacing: 0
 
+        SectionHeader {
+            Layout.fillWidth: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            Layout.topMargin: 20
+            Layout.bottomMargin: 4
+            title: qsTr("Dictionaries")
+            subtitle: qsTr("Memento's own dictionaries, used when Yomitan isn't. + adds Yomitan .zip files.")
+        }
+
         ToolBar {
             Layout.fillWidth: true
             Layout.fillHeight: true

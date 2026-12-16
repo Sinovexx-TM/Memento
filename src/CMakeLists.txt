@@ -70,6 +70,8 @@ qt_add_qml_module(
         qml/controls/SelectableLabel.qml
         qml/controls/SettingsBox.qml
         qml/controls/SettingsBoxSeparator.qml
+        qml/controls/SectionHeader.qml
+        qml/controls/LinkButton.qml
         qml/controls/SideBarList.qml
         qml/controls/StrokeLabel.qml
         qml/controls/SubtitleList.qml
@@ -121,15 +123,17 @@ qt_add_qml_module(
         qml/objects/MoveTimer.qml
         qml/options/AnkiIntegrationHelpWindow.qml
         qml/options/AnkiIntegrationPage.qml
-        qml/options/ApplicationPage.qml
         qml/options/AudioSourcesPage.qml
-        qml/options/BehaviorPage.qml
+        qml/options/AppSection.qml
+        qml/options/HomePage.qml
+        qml/options/LookupsSection.qml
+        qml/options/MangaSection.qml
+        qml/options/PlayerSection.qml
+        qml/options/SubtitlesSection.qml
+        qml/options/TrackingSection.qml
         qml/options/DictionaryPage.qml
-        qml/options/InterfacePage.qml
         qml/options/KeybindsPage.qml
-        qml/options/OcrPage.qml
         qml/options/OptionsWindow.qml
-        qml/options/SearchPage.qml
         qml/util/AnkiMarkers.qml
         qml/util/MementoPalette.qml
         qml/util/PopupPalette.qml

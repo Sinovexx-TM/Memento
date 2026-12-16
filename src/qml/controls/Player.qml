@@ -161,8 +161,8 @@ MpvPlayer {
         root.forceActiveFocus();
     }
 
-    function openOptions() {
-        menu.openOptions();
+    function openOptions(page) {
+        menu.openOptions(page);
     }
 
     /**

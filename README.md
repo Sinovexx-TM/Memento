@@ -27,6 +27,7 @@ tracking, and a card builder. Windows builds only.
   - [Tracking: Toggl and MyAnimeList](#tracking-toggl-and-myanimelist)
   - [Manga](#manga)
   - [Subtitles](#subtitles)
+  - [Settings](#settings)
 - [Setup](#setup)
 - [File names](#file-names)
 - [Where your data is stored](#where-your-data-is-stored)
@@ -57,7 +58,7 @@ page.
   ![Pause screen](design/screenshots/pause-screen.png)
 
 - **Arrow keys**: ← / → jump a few seconds (you choose how many) or one
-  subtitle line (Settings > Behavior). Seeking is frame-exact, so rewinding
+  subtitle line (Settings > Player & controls). Seeking is frame-exact, so rewinding
   doesn't snap back. Dragging the progress bar moves through the video
   smoothly (it lands on the exact frame when you let go).
 - **Whole subtitle track in an `.mkv`**: subtitles built into the video are
@@ -124,14 +125,14 @@ page.
 
   ![Anime list](design/screenshots/anime-list.png)
 
-- Everything is configurable in Settings > Behavior: Toggl token, workspace,
+- Everything is configurable in Settings > Tracking: Toggl token, workspace,
   project, tags and description (`{show} E{episode}` by default); MAL login.
 
 ### Manga
 
 ![Manga page](design/screenshots/manga-page.png)
 
-- **Manga page** (Library > Manga, or Media > Manga…): your manga folder,
+- **Manga page** (the Manga tab in the Library): your manga folder,
   with "Continue reading", a series grid and per-volume progress.
 - **Runs mokuro for you**: volumes without text show a badge; run mokuro on
   one volume or on all of them from inside Memento, with a progress bar and
@@ -165,6 +166,21 @@ page.
 - **Subtitle > Match Subtitles in This Folder**: renames subtitle files to
   match their videos, after showing you a preview. Never overwrites.
 
+### Settings
+
+- **Overview first**: Settings opens on a page that shows whether Anki, the
+  Yomitan overlay, the highlight helper, MyAnimeList, Toggl and mokuro are
+  working (click one to go to its page), the switches you use most, and
+  every setting you've changed from its default, each with its own Reset.
+- **Sorted by what you're doing**: Player & controls, Subtitles, Lookups
+  (with Dictionaries and Audio sources), Anki cards, Manga, Tracking, Keys
+  (with Controller), Language & updates. Rarely used boxes are folded under
+  "Show advanced settings".
+- **No Apply**: changes save as you make them; a "Saved · Undo" note lets
+  you take the last one back.
+- **Search** hides the boxes that don't match and labels the rest with the
+  page they're on; the menu shows how many matches each page has.
+
 ## Setup
 
 Memento needs dictionaries and Anki like the original; see
@@ -176,7 +192,7 @@ the fork's features:
 
 1. **Anime folder**: Media > Library… > Folder…, pick the folder that holds
    one folder per series.
-2. **Manga folder**: Library > Manga > Folder…. Each volume must be a
+2. **Manga folder**: Library > Manga > Folder… (or Settings > Manga). Each volume must be a
    folder of page images (`.cbz`/`.rar` archives aren't read yet; extract
    them).
 3. **MyAnimeList** (optional): you need your own free client ID.
@@ -184,17 +200,18 @@ the fork's features:
       and create an app.
    2. App Type: **other**. App Redirect URL:
       `http://localhost:47215/mal`. The other fields can be anything.
-   3. Copy the Client ID into Settings > Behavior > MyAnimeList and press
+   3. Copy the Client ID into Settings > Tracking > MyAnimeList and press
       **Log in**. Your browser opens MAL's login page once.
 4. **Toggl** (optional): paste your API token (Toggl > Profile settings) into
-   Settings > Behavior > Toggl, then pick a workspace and project.
+   Settings > Tracking > Toggl, then pick a workspace and project.
 
    ![Toggl settings](design/screenshots/settings-toggl.png)
 
 5. **mokuro** (optional, for manga text):
    1. Install [Python](https://www.python.org/downloads/) (3.10 or newer;
       tick "Add to PATH").
-   2. On the Manga page, open Settings and press **Install mokuro**. The
+   2. In Settings > Manga (the gear on the Manga page opens it), press
+      **Install**. The
       first install downloads a few GB of OCR models.
    3. A graphics card makes it much faster; on a CPU, a volume can take a
       long time.

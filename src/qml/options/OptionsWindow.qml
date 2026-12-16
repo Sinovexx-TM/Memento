@@ -3,10 +3,12 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Ripose.Memento
 
-/* Settings, as a page inside Memento (it was a separate window): menu on
- * the left with a search box and the pages in groups, the page on the
- * right. Same pages and the same Apply as before; only the look changed.
- * show()/raise()/requestActivate() kept so the old callers work. */
+/* Settings, as a page inside Memento: menu on the left with a search box
+ * and the sections in groups, the section on the right. There's no Apply:
+ * MementoSettings saves each change by itself (a "Saved · Undo" note shows),
+ * and the Anki config, keybinds and audio sources are written when this
+ * closes. Search hides the boxes that don't match and labels the rest with
+ * where they live. show()/raise()/requestActivate() kept for old callers. */
 Popup {
     id: root
 
@@ -58,15 +60,25 @@ Popup {
         settings.forceActiveFocus();
     }
 
+    /* Open the section with this key ("manga", "subtitles", ...); "" or an
+     * unknown key opens the start page */
+    function showSection(key) {
+        settings.currentPage = settings.indexOf(key);
+    }
+
     /* Counts as a dialog: no hover pause/resume or controller moves behind it */
     onVisibleChanged: Utils.modalDialogs = Math.max(0, Utils.modalDialogs + (visible ? 1 : -1))
 
     onOpened: {
         searchField.text = "";
         settings.forceActiveFocus();
+        settings.pageShown();
     }
 
     onClosed: {
+        MementoSettings.write();
+        AnkiConfig.write();
+        toast.visible = false;
         if (root.focusBefore) {
             root.focusBefore.forceActiveFocus();
         }
@@ -84,25 +96,67 @@ Popup {
         focus: true
         Keys.onEscapePressed: root.close()
 
-        /* Pages and their groups; pageIndex is the position in the stack */
+        /* Sections and their groups; pageIndex is the position in the
+         * stack, sub marks an entry that belongs to the one above it */
         readonly property var groups: [
-            { title: qsTr("Cards"), pages: [
-                { text: qsTr("Anki"), icon: "anki", pageIndex: 0 },
-                { text: qsTr("Dictionary"), icon: "dictionary", pageIndex: 4 },
-                { text: qsTr("Audio sources"), icon: "volume-on", pageIndex: 2 }
+            { title: "", pages: [
+                { key: "home", text: qsTr("Overview"), icon: "settings", pageIndex: 0 }
             ] },
             { title: qsTr("Watching"), pages: [
-                { text: qsTr("Behavior"), icon: "gear", pageIndex: 3 },
-                { text: qsTr("Interface"), icon: "window", pageIndex: 5 },
-                { text: qsTr("Controller"), icon: "gear", pageIndex: 9 },
-                { text: qsTr("Keybinds"), icon: "keyboard", pageIndex: 6 }
-            ].concat(Features.ocr ? [{ text: qsTr("OCR"), icon: "eye", pageIndex: 7 }] : []) },
+                { key: "player", text: qsTr("Player & controls"), icon: "window", pageIndex: 1 },
+                { key: "subtitles", text: qsTr("Subtitles"), icon: "subtitles", pageIndex: 2 },
+                { key: "lookups", text: qsTr("Lookups"), icon: "search", pageIndex: 3 },
+                { key: "dictionaries", text: qsTr("Dictionaries"), icon: "dictionary", pageIndex: 4, sub: true },
+                { key: "audio", text: qsTr("Audio sources"), icon: "volume-on", pageIndex: 5, sub: true }
+            ] },
+            { title: qsTr("Learning"), pages: [
+                { key: "anki", text: qsTr("Anki cards"), icon: "anki", pageIndex: 6 },
+                { key: "manga", text: qsTr("Manga"), icon: "note-stack", pageIndex: 7 },
+                { key: "tracking", text: qsTr("Tracking"), icon: "list", pageIndex: 8 }
+            ] },
             { title: qsTr("App"), pages: [
-                { text: qsTr("Application"), icon: "settings", pageIndex: 1 },
-                { text: qsTr("Search"), icon: "search", pageIndex: 8 }
+                { key: "keys", text: qsTr("Keys"), icon: "keyboard", pageIndex: 9 },
+                { key: "controller", text: qsTr("Controller"), icon: "gear", pageIndex: 10, sub: true },
+                { key: "app", text: qsTr("Language & updates"), icon: "kana", pageIndex: 11 }
             ] }
         ]
+
+        function indexOf(key) {
+            for (const g of settings.groups) {
+                for (const p of g.pages) {
+                    if (p.key === key) {
+                        return p.pageIndex;
+                    }
+                }
+            }
+            return 0;
+        }
+
+        function titleOf(index) {
+            for (const g of settings.groups) {
+                for (const p of g.pages) {
+                    if (p.pageIndex === index) {
+                        return p.text;
+                    }
+                }
+            }
+            return "";
+        }
+
         property int currentPage: 0
+        onCurrentPageChanged: {
+            if (root.opened) {
+                settings.pageShown();
+            }
+        }
+
+        /* Let the open page refresh what it shows (connection checks...) */
+        function pageShown() {
+            const page = stack.children[settings.currentPage];
+            if (page && typeof page.pageShown === "function") {
+                page.pageShown();
+            }
+        }
         readonly property bool searching: searchField.text.trim().length > 0
 
         /* Search: how many texts on each page contain the query */
@@ -152,13 +206,47 @@ Popup {
             return null;
         }
 
+        /* Every SettingsBox under item */
+        function boxesIn(item, out) {
+            if (!item) {
+                return out;
+            }
+            if (item.hasOwnProperty("searchHidden") && item.hasOwnProperty("crumb")) {
+                out.push(item);
+                return out;
+            }
+            const kids = item.children || [];
+            for (let i = 0; i < kids.length; ++i) {
+                boxesIn(kids[i], out);
+            }
+            return out;
+        }
+
         function search(text) {
             const query = text.trim().toLowerCase();
             const result = {};
-            if (query.length > 0) {
-                for (let i = 0; i < stack.children.length; ++i) {
-                    result[i] = countMatches(stack.children[i], query);
+            /* The start page repeats other pages' switches: not searched */
+            for (let i = 1; i < stack.children.length; ++i) {
+                const page = stack.children[i];
+                if (page.hasOwnProperty("searching")) {
+                    page.searching = query.length > 0;
                 }
+                const boxes = settings.boxesIn(page, []);
+                if (boxes.length === 0) {
+                    result[i] = query.length > 0 ? countMatches(page, query) : 0;
+                    continue;
+                }
+                let hits = 0;
+                for (const box of boxes) {
+                    const match = query.length > 0 && countMatches(box, query) > 0;
+                    box.searchHidden = query.length > 0 && !match;
+                    box.showCrumb = query.length > 0;
+                    if (box.crumb.length === 0) {
+                        box.crumb = settings.titleOf(i);
+                    }
+                    hits += match ? 1 : 0;
+                }
+                result[i] = hits;
             }
             settings.hits = result;
             /* Open the first page with a hit */
@@ -284,6 +372,7 @@ Popup {
                                              group.modelData.pages.some(p => (settings.hits[p.pageIndex] ?? 0) > 0)
 
                                     Label {
+                                        visible: group.modelData.title.length > 0
                                         topPadding: 12
                                         bottomPadding: 4
                                         leftPadding: 10
@@ -304,7 +393,7 @@ Popup {
                                             signal clicked()
                                             visible: !settings.searching || entry.hitCount > 0
                                             width: menuColumn.width
-                                            height: 36
+                                            height: entry.modelData.sub ? 32 : 36
                                             radius: 8
                                             color: entry.current ? "#26262b" : entryArea.containsMouse ? "#1d1d21" : "transparent"
                                             onClicked: {
@@ -324,7 +413,7 @@ Popup {
                                             Image {
                                                 id: entryIcon
                                                 anchors.verticalCenter: parent.verticalCenter
-                                                x: 14
+                                                x: entry.modelData.sub ? 34 : 14
                                                 width: 16
                                                 height: 16
                                                 source: Utils.toImageProvider(entry.modelData.icon, Qt.color(entry.current ? "#ffffff" : "#a8a8ae"))
@@ -386,29 +475,99 @@ Popup {
                 Layout.fillHeight: true
                 currentIndex: settings.currentPage
 
-                AnkiIntegrationPage { }
+                HomePage {
+                    onOpenSection: key => settings.currentPage = settings.indexOf(key)
+                }
 
-                ApplicationPage { }
+                PlayerSection { }
 
-                AudioSourcesPage { }
-
-                BehaviorPage { }
-
-                DictionaryPage { }
-
-                InterfacePage {
+                SubtitlesSection {
                     previewFrame: root.frame
                 }
 
+                LookupsSection { }
+
+                DictionaryPage { }
+
+                AudioSourcesPage { }
+
+                AnkiIntegrationPage { }
+
+                MangaSection { }
+
+                TrackingSection { }
+
                 KeybindsPage { }
 
-                OcrPage {
-                    enabled: Features.ocr
-                }
-
-                SearchPage { }
-
                 ControllerPage { }
+
+                AppSection { }
+            }
+        }
+
+        /* "Saved · Undo" after a setting changes */
+        Connections {
+            target: MementoSettings
+            enabled: root.opened
+            function onSettingChanged(name) {
+                toastText.text = qsTr("Saved");
+                undoLink.visible = true;
+                toast.visible = true;
+                toastTimer.restart();
+            }
+        }
+
+        Timer {
+            id: toastTimer
+            interval: 4000
+            onTriggered: toast.visible = false
+        }
+
+        Rectangle {
+            id: toast
+            visible: false
+            anchors {
+                horizontalCenter: parent.horizontalCenter
+                horizontalCenterOffset: 125
+                bottom: parent.bottom
+                bottomMargin: 24
+            }
+            width: toastRow.implicitWidth + 32
+            height: 40
+            radius: 20
+            color: "#2a2a30"
+            border.color: "#3a3a40"
+
+            Row {
+                id: toastRow
+                anchors.centerIn: parent
+                spacing: 12
+                Text {
+                    id: toastText
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: "#f2f2f2"
+                    font.pixelSize: 13
+                }
+                Text {
+                    visible: undoLink.visible
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "·"
+                    color: "#8a8a90"
+                }
+                LinkButton {
+                    id: undoLink
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Undo")
+                    color: "#ffffff"
+                    font.bold: true
+                    onClicked: {
+                        if (MementoSettings.undoLast()) {
+                            toastText.text = qsTr("Undone");
+                        }
+                        undoLink.visible = false;
+                        toastTimer.restart();
+                    }
+                }
             }
         }
 

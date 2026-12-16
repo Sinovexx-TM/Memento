@@ -11,6 +11,16 @@ Page {
     header: ColumnLayout {
         spacing: 0
 
+        SectionHeader {
+            Layout.fillWidth: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            Layout.topMargin: 20
+            Layout.bottomMargin: 4
+            title: qsTr("Keys")
+            subtitle: qsTr("Keyboard shortcuts, in profiles you can switch between. Click a key to record a new one.")
+        }
+
         /* Which profile this page edits, and the profile buttons, labelled */
         RowLayout {
             Layout.fillWidth: true
@@ -120,17 +130,11 @@ Page {
         DialogButtonBox {
             id: buttonBoxFooter
             Layout.fillWidth: true
-            standardButtons: DialogButtonBox.Apply |
-                             DialogButtonBox.RestoreDefaults |
-                             DialogButtonBox.Reset
-
-            onApplied: MementoSettings.writeKeybindSettings()
+            /* No Apply: keys are used at once and saved when settings
+             * closes (and when Memento quits) */
+            standardButtons: DialogButtonBox.RestoreDefaults
             onClicked: function(button) {
-                if (button === standardButton(DialogButtonBox.Reset))
-                {
-                    MementoSettings.loadKeybindSettings();
-                }
-                else if (button === standardButton(DialogButtonBox.RestoreDefaults))
+                if (button === standardButton(DialogButtonBox.RestoreDefaults))
                 {
                     MementoSettings.defaultKeybindSettings();
                 }

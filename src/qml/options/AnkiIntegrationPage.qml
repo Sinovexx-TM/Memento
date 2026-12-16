@@ -6,8 +6,19 @@ import Ripose.Memento
 Page {
     id: root
 
-    property int preferredWidth: 600
+    property int preferredWidth: 640
     property int groupSpacing: 10
+
+    /* Set by the settings window while its search box has text */
+    property bool searching: false
+
+    /* Held cards: kept in WatchHistory, saved as soon as they change */
+    function optionOn(name) {
+        const v = WatchHistory.option(name, true);
+        return v === true || v === "true";
+    }
+    property bool reviewLater: optionOn("review-later")
+    property bool reviewAsk: optionOn("review-ask")
 
     property var decks: []
     property bool decksValid: false
@@ -167,18 +178,13 @@ Page {
         DialogButtonBox {
             id: buttonBoxFooter
             Layout.fillWidth: true
-            standardButtons: DialogButtonBox.Apply |
-                                DialogButtonBox.RestoreDefaults |
-                                DialogButtonBox.Reset |
-                                DialogButtonBox.Help
+            /* No Apply: changes are used at once and saved when settings
+             * closes (and when Memento quits) */
+            standardButtons: DialogButtonBox.RestoreDefaults |
+                             DialogButtonBox.Help
 
-            onApplied: AnkiConfig.write()
             onClicked: function(button) {
-                if (button === standardButton(DialogButtonBox.Reset))
-                {
-                    AnkiConfig.load();
-                }
-                else if (button === standardButton(DialogButtonBox.RestoreDefaults))
+                if (button === standardButton(DialogButtonBox.RestoreDefaults))
                 {
                     AnkiConfig.profile.defaults();
                 }
@@ -207,10 +213,96 @@ Page {
             width: parent.width
             spacing: root.groupSpacing
 
+            SectionHeader {
+                Layout.fillWidth: true
+                Layout.maximumWidth: root.preferredWidth
+                Layout.topMargin: root.groupSpacing
+                Layout.alignment: Qt.AlignHCenter
+                title: qsTr("Anki cards")
+                subtitle: qsTr("Connecting to Anki, the card builder, reviewing cards, and what goes in each field.")
+            }
+
+            SettingsBox {
+                id: builderBox
+                Layout.preferredWidth: root.preferredWidth
+                Layout.alignment: Qt.AlignHCenter
+                title: qsTr("Card builder & review")
+                crumb: qsTr("Anki cards")
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: root.groupSpacing
+
+                    RowLayout {
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Show the card builder before adding a card to Anki")
+                            wrapMode: Text.Wrap
+                        }
+                        Switch {
+                            Layout.alignment: Qt.AlignRight
+                            checked: MementoSettings.searchCardBuilder
+                            onClicked: MementoSettings.searchCardBuilder = checked
+                        }
+                    }
+
+                    SettingsBoxSeparator {
+                        Layout.fillWidth: true
+                    }
+
+                    RowLayout {
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Review cards later")
+                                wrapMode: Text.Wrap
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Cards added from subtitles wait in a list and go to Anki once you've checked them (after the episode, from the pause screen or the Library). Off: the card builder opens straight away.")
+                                color: "#8a8a90"
+                                font.pixelSize: 11
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                        Switch {
+                            Layout.alignment: Qt.AlignRight
+                            checked: root.reviewLater
+                            onClicked: {
+                                root.reviewLater = checked;
+                                WatchHistory.setOption("review-later", checked);
+                            }
+                        }
+                    }
+
+                    SettingsBoxSeparator {
+                        Layout.fillWidth: true
+                    }
+
+                    RowLayout {
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("Ask to review them after every episode")
+                            wrapMode: Text.Wrap
+                        }
+                        Switch {
+                            Layout.alignment: Qt.AlignRight
+                            enabled: root.reviewLater
+                            checked: root.reviewAsk
+                            onClicked: {
+                                root.reviewAsk = checked;
+                                WatchHistory.setOption("review-ask", checked);
+                            }
+                        }
+                    }
+                }
+            }
+
             SettingsBox {
                 id: generalBox
                 Layout.preferredWidth: root.preferredWidth
-                Layout.topMargin: root.groupSpacing
                 Layout.alignment: Qt.AlignHCenter
                 title: qsTr("General")
 
@@ -452,7 +544,7 @@ Page {
                 id: advancedBox
                 Layout.preferredWidth: root.preferredWidth
                 Layout.alignment: Qt.AlignHCenter
-                visible: advancedSwitch.checked
+                shown: advancedSwitch.checked
                 title: qsTr("Advanced")
 
                 ColumnLayout {

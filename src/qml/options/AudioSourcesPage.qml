@@ -9,6 +9,16 @@ Page {
     header: ColumnLayout {
         spacing: 0
 
+        SectionHeader {
+            Layout.fillWidth: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            Layout.topMargin: 20
+            Layout.bottomMargin: 4
+            title: qsTr("Audio sources")
+            subtitle: qsTr("Where word audio comes from, tried top to bottom. + adds one.")
+        }
+
         ToolBar {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -37,18 +47,12 @@ Page {
 
     footer: DialogButtonBox {
         id: buttonBoxFooter
-        standardButtons: DialogButtonBox.Apply |
-                         DialogButtonBox.RestoreDefaults |
-                         DialogButtonBox.Reset |
+        /* No Apply: saved when settings closes (and when Memento quits) */
+        standardButtons: DialogButtonBox.RestoreDefaults |
                          DialogButtonBox.Help
 
-        onApplied: MementoSettings.writeAudioSourceSettings()
         onClicked: function(button) {
-            if (button === standardButton(DialogButtonBox.Reset))
-            {
-                MementoSettings.loadAudioSourceSettings();
-            }
-            else if (button === standardButton(DialogButtonBox.RestoreDefaults))
+            if (button === standardButton(DialogButtonBox.RestoreDefaults))
             {
                 MementoSettings.defaultAudioSourceSettings();
             }

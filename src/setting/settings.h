@@ -22,6 +22,10 @@
 
 #include <QObject>
 
+#include <QDateTime>
+#include <QTimer>
+#include <QVariantMap>
+
 #include <QColor>
 #include <QFont>
 
@@ -586,6 +590,37 @@ class Settings : public QObject
     )
 
 public:
+    /* Fork: settings save as they change (no Apply), with undo and a list
+     * of what differs from the defaults. Covers every user-facing property
+     * (application, behavior, search, interface and ocr ones), found through
+     * the meta-object, so a new setting is included without more code. */
+
+    /**
+     * @brief Fork: undo the last change made to a setting (a drag or typing
+     * in one setting counts as one change).
+     * @return true if there was something to undo.
+     */
+    Q_INVOKABLE bool undoLast();
+
+    /**
+     * @brief Fork: names of the user-facing settings that differ from their
+     * defaults.
+     */
+    [[nodiscard]]
+    Q_INVOKABLE QStringList changedFromDefault() const;
+
+    /**
+     * @brief Fork: sets one setting back to its default (undoable).
+     * @param name The property name, as in changedFromDefault().
+     */
+    Q_INVOKABLE void resetToDefault(const QString &name);
+
+    /**
+     * @brief Fork: a setting's value as text, for lists of settings.
+     */
+    [[nodiscard]]
+    Q_INVOKABLE QString describeValue(const QString &name) const;
+
     Settings(QObject *parent = nullptr);
     virtual ~Settings();
 
@@ -2046,6 +2081,18 @@ public:
 
 signals:
     /**
+     * @brief Fork: a user-facing setting changed (and will be saved).
+     * @param name The property name.
+     */
+    void settingChanged(const QString &name);
+
+    /**
+     * @brief Fork: the set of settings that differ from defaults may have
+     * changed.
+     */
+    void changedFromDefaultChanged();
+
+    /**
      * @brief Emitted when the version is changed.
      *
      * @param value The new version number.
@@ -2589,6 +2636,41 @@ signals:
     void ocrModelChanged(const QString &value);
 
 private:
+    /**
+     * @brief Fork: whether a property is one the user sets.
+     */
+    [[nodiscard]]
+    static bool isUserSetting(const QString &name);
+
+    /**
+     * @brief Fork: called for every user-facing property change.
+     */
+    Q_SLOT void handleAnyChange();
+
+    /* Fork: values before load(), i.e. the defaults */
+    QVariantMap m_defaults;
+
+    /* Fork: the last value seen of each user-facing setting */
+    QVariantMap m_values;
+
+    /* Fork: undo stack (name, value before) and when each was pushed */
+    struct UndoEntry
+    {
+        QString name;
+        QVariant before;
+        qint64 at{0};
+    };
+    QList<UndoEntry> m_undo;
+
+    /* Fork: true while undo writes, so it isn't recorded */
+    bool m_restoring{false};
+
+    /* Fork: false until the constructor has loaded everything */
+    bool m_ready{false};
+
+    /* Fork: saves a moment after the last change */
+    QTimer m_saveTimer;
+
     /**
      * @brief Loads the version from disc.
      */

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-/* The controller layout picture (Settings > Controller, Tools > Controls).
+/* The controller layout picture (Settings > Keys > Controller).
  * The picture's own footnote is cut off and replaced by the text below,
  * so it can follow changes without a new picture. */
 Column {
