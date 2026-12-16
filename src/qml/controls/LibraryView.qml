@@ -735,6 +735,9 @@ Rectangle {
 
                         width: continueFlow.cardWidth
                         height: cardPicture.height + 2 * card.border.width
+                        scale: cardArea.containsMouse || playArea.containsMouse ? 1.02 : 1
+                        z: scale > 1 ? 1 : 0
+                        Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Theme.easing } }
                         radius: Theme.radiusCard
                         clip: true
                         color: cardArea.containsMouse || card.padSelected ? root.cardHover : root.cardColor
@@ -1289,6 +1292,8 @@ Rectangle {
                                 width: episodeFlow.tileWidth
                                 height: Math.round(96 * root.scale)
                                 radius: Theme.radiusCard
+                                opacity: episodeRow.episode.done && episodeRow.episode.progress === 0 &&
+                                         !episodeArea.containsMouse ? 0.65 : 1
                                 color: episodeArea.containsMouse || episodeRow.padSelected || episodeRow.isNext ? root.cardHover : root.cardColor
                                 border.color: episodeRow.padSelected ? "white" :
                                               episodeRow.isNext ? root.accent : "transparent"
@@ -1342,20 +1347,21 @@ Rectangle {
                                         rightMargin: 10
                                         topMargin: 10
                                     }
-                                    width: episodeRow.episode.done ? tickLabel.implicitWidth + 14 : 20
+                                    readonly property bool showDone: episodeRow.episode.done && episodeRow.episode.progress === 0
+                                    width: tick.showDone ? tickLabel.implicitWidth + 14 : 20
                                     height: 20
                                     radius: 10
-                                    visible: episodeRow.episode.done || episodeArea.containsMouse || tickArea.containsMouse
-                                    color: episodeRow.episode.done ? "#2646d369" : "transparent"
-                                    border.color: episodeRow.episode.done ? "transparent" :
+                                    visible: tick.showDone || episodeArea.containsMouse || tickArea.containsMouse
+                                    color: tick.showDone ? "#2646d369" : "transparent"
+                                    border.color: tick.showDone ? "transparent" :
                                                   tickArea.containsMouse ? root.textColor : "#4a4a4a"
-                                    border.width: episodeRow.episode.done ? 0 : 2
+                                    border.width: tick.showDone ? 0 : 2
 
                                     Text {
                                         id: tickLabel
                                         anchors.centerIn: parent
-                                        text: episodeRow.episode.done ? "✓ " + qsTr("Watched") : "✓"
-                                        color: episodeRow.episode.done ? root.doneColor : root.dimColor
+                                        text: tick.showDone ? "✓ " + qsTr("Watched") : "✓"
+                                        color: tick.showDone ? root.doneColor : root.dimColor
                                         font.family: Theme.font
                                         font.pixelSize: 10
                                         font.weight: Font.DemiBold
@@ -1386,8 +1392,6 @@ Rectangle {
                                         bottomMargin: progressBar.visible ? 5 : 8
                                     }
                                     readonly property string status: episodeRow.isNext && !(root.current && root.current.resume) ? qsTr("up next") :
-                                          episodeRow.episode.rewatch ?
-                                              qsTr("rewatching · %1 left").arg(Library.formatTime(episodeRow.episode.dur - episodeRow.episode.pos)) :
                                           episodeRow.episode.progress > 0 ?
                                               qsTr("%1 left").arg(Library.formatTime(episodeRow.episode.dur - episodeRow.episode.pos)) :
                                           episodeRow.episode.done ?
