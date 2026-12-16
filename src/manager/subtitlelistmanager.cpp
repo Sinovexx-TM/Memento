@@ -34,6 +34,7 @@
 #include <qcoro/core/qcorofuture.h>
 #endif // MEMENTO_SYSTEM_QCORO
 
+#include "constant/constants.h"
 #include "player/mpvplayer.h"
 #include "state/context.h"
 #include "subtitle/subtitleparser.h"
@@ -206,7 +207,9 @@ void SubtitleListManager::readEmbeddedTrack(
         return;
     }
 
-    QNetworkRequest request(QUrl("http://127.0.0.1:8766/track"));
+    QNetworkRequest request(
+        QUrl(QString(Constants::Links::HELPER) + "/track")
+    );
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     /* Reading a track from a long file takes a few seconds */
     request.setTransferTimeout(60000);

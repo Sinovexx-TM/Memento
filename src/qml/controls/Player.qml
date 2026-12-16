@@ -459,7 +459,7 @@ MpvPlayer {
                         }
                     });
             };
-            xhr.open("POST", "http://127.0.0.1:8766/furigana");
+            xhr.open("POST", Features.helperUrl + "/furigana");
             xhr.setRequestHeader("Content-Type", "application/json");
             xhr.send(JSON.stringify({ text: sentence }));
         });
@@ -1373,7 +1373,7 @@ MpvPlayer {
         const g = mouseArea.mapToGlobal(event.x, event.y);
         const win = root.Window.window;
         const xhr = new XMLHttpRequest();
-        xhr.open("POST", "http://127.0.0.1:8766/clickfail");
+        xhr.open("POST", Features.helperUrl + "/clickfail");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.send(JSON.stringify({
             overPopup: YomitanOverlay.popupHover,

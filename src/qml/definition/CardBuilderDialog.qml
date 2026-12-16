@@ -388,7 +388,7 @@ Dialog {
             return;
         }
         const xhr = new XMLHttpRequest();
-        xhr.open("POST", "http://127.0.0.1:8766/unmined");
+        xhr.open("POST", Features.helperUrl + "/unmined");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.send(JSON.stringify({ word: word }));
     }

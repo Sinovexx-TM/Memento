@@ -29,6 +29,11 @@ namespace Links
 constexpr const char *GITHUB_API = "https://api.github.com/repos/ripose-jp/memento/releases/latest";
 constexpr const char *GITHUB_RELEASES = "https://github.com/ripose-jp/memento/releases";
 
+/* Fork: SinoSensei's highlight helper (highlight_server.py, started by the
+ * Yomitan overlay): known %, whole embedded tracks, furigana and more. The
+ * only place its address is written; QML reads it as Features.helperUrl. */
+constexpr const char *HELPER = "http://127.0.0.1:8766";
+
 } // Links
 
 } // Constants

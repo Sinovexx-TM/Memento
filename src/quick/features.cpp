@@ -20,6 +20,7 @@
 
 #include "quick/features.h"
 
+#include "constant/constants.h"
 #include "constant/version.h"
 
 Features::Features(QObject *parent) : QObject(parent)
@@ -55,6 +56,11 @@ QString Features::version() const
 QString Features::versionHash() const
 {
     return Memento::VERSION_HASH;
+}
+
+QString Features::helperUrl() const
+{
+    return Constants::Links::HELPER;
 }
 
 bool Features::isWindows() const noexcept

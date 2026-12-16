@@ -272,7 +272,7 @@ Rectangle {
             }
             root.coverageNext();
         };
-        xhr.open("POST", "http://127.0.0.1:8766/coverage");
+        xhr.open("POST", Features.helperUrl + "/coverage");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.send(JSON.stringify({ lines: lines }));
         return true;

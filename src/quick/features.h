@@ -65,6 +65,13 @@ class Features : public QObject
         CONSTANT
     )
 
+    /* Fork: the highlight helper's address (Constants::Links::HELPER) */
+    Q_PROPERTY(
+        QString helperUrl
+        READ helperUrl
+        CONSTANT
+    )
+
     Q_PROPERTY(
         bool isUnix
         READ isUnix
@@ -157,6 +164,12 @@ public:
      */
     [[nodiscard]]
     QString versionHash() const;
+
+    /**
+     * @brief Fork: the highlight helper's address, without a trailing slash.
+     */
+    [[nodiscard]]
+    QString helperUrl() const;
 
     /**
      * @brief Get if this is running on Windows.

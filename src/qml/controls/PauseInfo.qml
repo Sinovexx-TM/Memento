@@ -58,33 +58,15 @@ Item {
     /*
      * "88% known": share of the episode's words you know, from the word
      * highlighting helper (SinoSensei's highlight_server.py, started by the
-     * Yomitan overlay on port 8766; no helper = no line). Memento's list
-     * holds the whole track once it is read (external file on load, embedded
-     * track through the helper: SubtitleListManager::readEmbeddedTrack); until
-     * then the helper is asked to read the embedded track from the file.
+     * Yomitan overlay; no helper = no line), from Memento's subtitle list:
+     * the whole track once it is read (external file on load, embedded track
+     * through the helper: SubtitleListManager::readEmbeddedTrack), so it is
+     * asked again when the list becomes complete.
      */
     property string coverageText: ""
     property int coveragePct: 0
     property string coveragePath: ""
     property int coverageRequest: 0
-
-    /* Embedded subtitle track: its index among the file's own subtitle
-     * streams (mpv numbers those first, in file order), else -1. Only used
-     * while Memento's list doesn't hold the whole track yet. */
-    function embeddedStream() {
-        const tracks = root.player.state.subtitleTracks;
-        const sid = root.player.state.sid;
-        let index = 0;
-        for (let i = 0; i < tracks.length; ++i) {
-            if (tracks[i].id === sid) {
-                return tracks[i].external ? -1 : index;
-            }
-            if (!tracks[i].external) {
-                ++index;
-            }
-        }
-        return -1;
-    }
 
     /* Ask early (episode or track changed), so the first pause has it:
      * reading a track from the file takes a few seconds */
@@ -126,8 +108,9 @@ Item {
                 lines.push(text);
             }
         }
-        const stream = model.complete ? -1 : root.embeddedStream();
-        if (lines.length === 0 && stream < 0) {
+        /* Only the whole track: a share of the lines played so far would
+         * change as you watch */
+        if (lines.length === 0 || !model.complete) {
             return;
         }
         const request = ++root.coverageRequest;
@@ -147,14 +130,9 @@ Item {
                 /* no line then */
             }
         };
-        xhr.open("POST", "http://127.0.0.1:8766/coverage");
+        xhr.open("POST", Features.helperUrl + "/coverage");
         xhr.setRequestHeader("Content-Type", "application/json");
-        const body = { lines: lines };
-        if (stream >= 0 && path.length > 0) {
-            body.file = path;
-            body.stream = stream;
-        }
-        xhr.send(JSON.stringify(body));
+        xhr.send(JSON.stringify({ lines: lines }));
     }
 
     /* Space the text can use above the subtitles */

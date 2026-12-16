@@ -231,17 +231,6 @@ Item {
         return /[♪♫♬]/.test(text);
     }
 
-    function selectedTrackIsExternal() {
-        const tracks = root.player.state.subtitleTracks;
-        const sid = root.player.state.sid;
-        for (let i = 0; i < tracks.length; ++i) {
-            if (tracks[i].id === sid) {
-                return tracks[i].external;
-            }
-        }
-        return false;
-    }
-
     function computeEnd() {
         const duration = root.player.state.duration;
         if (!(duration > 0)) {
@@ -304,7 +293,7 @@ Item {
         /* 2. Last dialogue line, when the list holds the whole track (an
          * external file, or an embedded track the helper read whole) */
         const model = SubtitleLists.primary;
-        if (model && (root.selectedTrackIsExternal() || model.complete)) {
+        if (model && model.complete) {
             let last = -1;
             const rows = model.rowCount();
             for (let r = 0; r < rows; ++r) {
