@@ -58,7 +58,9 @@ page.
 
 - **Arrow keys**: ← / → jump a few seconds (you choose how many) or one
   subtitle line (Settings > Behavior). Seeking is frame-exact, so rewinding
-  doesn't snap back.
+  doesn't snap back. Line jumps reach lines you haven't played yet, also
+  in subtitles built into an `.mkv` (the word-highlighting helper reads the
+  whole track; without it, only lines already played).
 - **Clean titles**: `[Group] Show - 13 (BD 1080p).mkv` shows as
   "Show · Episode 13" everywhere (see [File names](#file-names)).
 
@@ -231,8 +233,6 @@ up (AniList for posters, MyAnimeList, Toggl).
   and tested).
 - Video OCR is not included in these builds; manga text comes from mokuro.
 - Manga archives (`.cbz`, `.rar`) aren't supported yet.
-- Subtitles built into an `.mkv` only list the lines already played, so
-  jumping by subtitle line works best with external subtitle files.
 
 ---
 
