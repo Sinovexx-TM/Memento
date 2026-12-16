@@ -78,6 +78,9 @@ qt_add_qml_module(
         qml/controls/Chip.qml
         qml/controls/IconButton.qml
         qml/controls/Skeleton.qml
+        qml/controls/RoundedImage.qml
+        qml/controls/SegmentedTabs.qml
+        qml/controls/SearchField.qml
         qml/controls/SideBarList.qml
         qml/controls/StrokeLabel.qml
         qml/controls/SubtitleList.qml

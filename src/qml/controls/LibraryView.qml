@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Ripose.Memento
 
 import "../util/Library.js" as Library
+import "../util/Mal.js" as Mal
 
 /* Anime library: series in the library folder with AniList posters, clean
  * episode names, what's watched, and "Continue watching" (logic in
@@ -156,6 +157,33 @@ Rectangle {
             root.player.controller.loadFile(path, true);
         }
         root.close();
+    }
+
+    /* UI refresh: the Library series a MyAnimeList entry is matched to
+     * (mal_matches.json show name = series title or search name), or null */
+    function seriesForMal(malId) {
+        if (root.seriesList.length === 0) {
+            root.refresh();
+        }
+        const matches = MalClient.matches();
+        const shows = Object.keys(matches).filter(k => matches[k].id === malId)
+            .map(k => k.split("|")[0]);
+        if (shows.length === 0) {
+            return null;
+        }
+        return root.seriesList.find(s => shows.indexOf(Mal.norm(s.title)) >= 0 ||
+                                         shows.indexOf(Mal.norm(s.guess)) >= 0) ?? null;
+    }
+
+    /* Plays the next episode (or the first) of a MAL entry's local series;
+     * false when it has no files here */
+    function playMal(malId) {
+        const series = root.seriesForMal(malId);
+        if (!series || series.main.length === 0) {
+            return false;
+        }
+        root.play(series.next ?? series.main.find(e => !e.ghost) ?? series.main[0], false);
+        return true;
     }
 
     /* mpv's autoload.lua (if installed) queues the whole folder, other shows

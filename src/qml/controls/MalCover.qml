@@ -1,8 +1,9 @@
 import QtQuick
 import Ripose.Memento
 
-/* Small cover of an Anime list / Manga list row. Grey until the picture is
- * cached (MalClient keeps them in mal_covers). */
+/* Small cover of an Anime list / Manga list row (48 x 68, 8 px corners).
+ * A surface-coloured block until the picture is cached (MalClient keeps
+ * them in mal_covers). */
 Rectangle {
     id: root
 
@@ -11,11 +12,10 @@ Rectangle {
     property string picture: ""
     property string source: ""
 
-    implicitWidth: 40
-    implicitHeight: 58
-    radius: 3
-    color: "#2e2e2e"
-    clip: true
+    implicitWidth: 48
+    implicitHeight: 68
+    radius: 8
+    color: Theme.raised
 
     function load() {
         root.source = MalClient.cover(root.kind, root.entryId, root.picture);
@@ -35,12 +35,10 @@ Rectangle {
         }
     }
 
-    Image {
+    RoundedImage {
         anchors.fill: parent
+        radius: root.radius
         source: root.source
-        fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        sourceSize.width: 80
-        visible: status === Image.Ready
+        sourceSize.width: 96
     }
 }

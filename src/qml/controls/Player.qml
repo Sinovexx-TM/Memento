@@ -150,6 +150,19 @@ MpvPlayer {
         }
     }
 
+    /* UI refresh: the Anime list's play button */
+    function hasLocalMal(malId) {
+        return libraryView.seriesForMal(malId) !== null;
+    }
+
+    function playMal(malId) {
+        if (libraryView.playMal(malId)) {
+            malView.visible = false;
+            mangaView.visible = false;
+            mangaListView.visible = false;
+        }
+    }
+
     function leaveLibrary() {
         if (!root.hasFile) {
             return;

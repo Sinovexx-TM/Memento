@@ -28,11 +28,11 @@ constexpr const char *API = "https://api.myanimelist.net/v2";
 constexpr int TIMEOUT_MS = 20000;
 constexpr int LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
 constexpr const char *LIST_FIELDS =
-    "list_status{status,num_episodes_watched,start_date,finish_date},"
-    "num_episodes,alternative_titles,media_type,main_picture";
+    "list_status{status,score,num_episodes_watched,is_rewatching,updated_at,start_date,finish_date},"
+    "num_episodes,alternative_titles,media_type,main_picture,status,broadcast,mean,start_season";
 constexpr const char *MANGA_FIELDS =
-    "list_status{status,num_chapters_read,num_volumes_read,start_date,finish_date},"
-    "num_chapters,num_volumes,alternative_titles,media_type,main_picture";
+    "list_status{status,score,num_chapters_read,num_volumes_read,is_rereading,updated_at,start_date,finish_date},"
+    "num_chapters,num_volumes,alternative_titles,media_type,main_picture,status,mean";
 constexpr int COVER_DOWNLOADS = 4;
 /* A failed cover download is tried this many times in all, a little later
  * each time (MAL's CDN sometimes drops requests in a burst) */
@@ -480,6 +480,15 @@ QVariantMap MalClient::entryFromNode(const QJsonObject &node, const QJsonObject 
         {"startDate", status.value("start_date").toString()},
         {"finishDate", status.value("finish_date").toString()},
         {"onList", !status.isEmpty()},
+        /* UI refresh: row meta and sorting */
+        {"airing", node.value("status").toString() == "currently_airing"},
+        {"broadcastDay", node.value("broadcast").toObject().value("day_of_the_week").toString()},
+        {"mean", node.value("mean").toDouble()},
+        {"year", node.value("start_season").toObject().value("year").toInt()},
+        {"season", node.value("start_season").toObject().value("season").toString()},
+        {"score", status.value("score").toInt()},
+        {"rewatching", status.value("is_rewatching").toBool()},
+        {"updatedAt", status.value("updated_at").toString()},
     };
 }
 
@@ -528,6 +537,12 @@ QVariantMap MalClient::mangaFromNode(const QJsonObject &node, const QJsonObject 
         {"startDate", status.value("start_date").toString()},
         {"finishDate", status.value("finish_date").toString()},
         {"onList", !status.isEmpty()},
+        /* UI refresh: row meta and sorting */
+        {"publishing", node.value("status").toString() == "currently_publishing"},
+        {"mean", node.value("mean").toDouble()},
+        {"score", status.value("score").toInt()},
+        {"rereading", status.value("is_rereading").toBool()},
+        {"updatedAt", status.value("updated_at").toString()},
     };
 }
 
