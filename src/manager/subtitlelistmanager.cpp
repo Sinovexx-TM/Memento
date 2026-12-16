@@ -20,6 +20,11 @@
 
 #include "manager/subtitlelistmanager.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPointer>
 #include <QtConcurrentRun>
 
@@ -36,7 +41,8 @@
 SubtitleListManager::SubtitleListManager(Context *context, QObject *parent) :
     QObject(parent),
     m_context(context),
-    m_subtitleParser(std::make_unique<SubtitleParser>())
+    m_subtitleParser(std::make_unique<SubtitleParser>()),
+    m_network(new QNetworkAccessManager(this))
 {
     connect(
         m_context->player()->state(), &MpvState::subtitleTracksChanged,
@@ -79,14 +85,28 @@ void SubtitleListManager::handleSubtitleTracksChanged()
 {
     clearLists();
 
+    const QString &path = m_context->player()->state()->path();
+    if (path != m_trackCachePath)
+    {
+        m_trackCache.clear();
+        m_trackCachePath = path;
+    }
+
     const QList<MpvTrack *> &tracks =
         m_context->player()->state()->subtitleTracks();
+    int stream = 0;
     for (const MpvTrack *track : tracks)
     {
         m_models.emplaceBack(new SubtitleListModel(m_context, this));
         if (track->external())
         {
             readExternalSubtitles(m_models.back(), track->externalFilename());
+        }
+        else
+        {
+            /* mpv lists the file's own streams first, in file order */
+            readEmbeddedTrack(m_models.back(), path, stream);
+            ++stream;
         }
     }
     handleSidChanged(m_context->player()->state()->sid());
@@ -168,4 +188,92 @@ QCoro::Task<void> SubtitleListManager::readExternalSubtitles(
         co_return;
     }
     model->setItems(std::move(items));
+}
+
+void SubtitleListManager::readEmbeddedTrack(
+    QPointer<SubtitleListModel> model, const QString &path, int stream)
+{
+    if (path.isEmpty() || path.contains("://"))
+    {
+        return;
+    }
+
+    const QString key = path + '#' + QString::number(stream);
+    auto cached = m_trackCache.constFind(key);
+    if (cached != m_trackCache.constEnd())
+    {
+        mergeTrackLines(model, *cached);
+        return;
+    }
+
+    QNetworkRequest request(QUrl("http://127.0.0.1:8766/track"));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    /* Reading a track from a long file takes a few seconds */
+    request.setTransferTimeout(60000);
+    QJsonObject body;
+    body["file"] = path;
+    body["stream"] = stream;
+    QNetworkReply *reply = m_network->post(
+        request, QJsonDocument(body).toJson(QJsonDocument::Compact)
+    );
+    connect(
+        reply, &QNetworkReply::finished, this,
+        [this, reply, model, key, path] ()
+        {
+            reply->deleteLater();
+            if (reply->error() != QNetworkReply::NoError)
+            {
+                return;
+            }
+            const QJsonArray lines = QJsonDocument::fromJson(reply->readAll())
+                .object().value("lines").toArray();
+            std::vector<SubtitleEntry> entries;
+            entries.reserve(lines.size());
+            for (const QJsonValue &value : lines)
+            {
+                const QJsonObject line = value.toObject();
+                if (!line.value("start").isDouble() ||
+                    !line.value("end").isDouble())
+                {
+                    continue;
+                }
+                entries.emplace_back(SubtitleEntry{
+                    .text = line.value("text").toString(),
+                    .start = line.value("start").toDouble(),
+                    .end = line.value("end").toDouble(),
+                });
+            }
+            if (entries.empty() || path != m_trackCachePath)
+            {
+                return;
+            }
+            m_trackCache.insert(key, entries);
+            mergeTrackLines(model, std::move(entries));
+        }
+    );
+}
+
+void SubtitleListManager::mergeTrackLines(
+    SubtitleListModel *model, std::vector<SubtitleEntry> entries)
+{
+    if (model == nullptr)
+    {
+        return;
+    }
+    model->mergeTrack(std::move(entries));
+
+    MpvState *state = m_context->player()->state();
+    MpvSubtitle *subtitle = nullptr;
+    if (model == m_context->subtitleLists()->primary())
+    {
+        subtitle = state->subtitle();
+    }
+    else if (model == m_context->subtitleLists()->secondary())
+    {
+        subtitle = state->secondarySubtitle();
+    }
+    if (subtitle != nullptr && !subtitle->text().isEmpty())
+    {
+        model->selectPosition(state->timePosition() - subtitle->delay());
+    }
 }

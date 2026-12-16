@@ -239,6 +239,21 @@ void MpvController::stop()
     }
 }
 
+void MpvController::seekPreview(double time)
+{
+    QByteArray timestr = QString::number(time).toUtf8();
+    const char *args[]{
+        "seek",
+        timestr,
+        "absolute+keyframes",
+        NULL
+    };
+    if (::mpv_command_async(handle(), 0, args) < 0)
+    {
+        qWarning("Seeking failed");
+    }
+}
+
 void MpvController::subtitleSeek(int count, bool primary)
 {
     QByteArray countStr = QString::number(count).toUtf8();

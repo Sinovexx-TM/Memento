@@ -16,6 +16,7 @@ target_link_libraries(
     PRIVATE dictionary
     PRIVATE mpvplayer
     PRIVATE Qt6::Concurrent
+    PRIVATE Qt6::Network
     PRIVATE subtitle
     PUBLIC "$<$<BOOL:${MEMENTO_SYSTEM_QCORO}>:QCoro::Coro>"
     PUBLIC "$<$<NOT:$<BOOL:${MEMENTO_SYSTEM_QCORO}>>:QCoro6Coro>"

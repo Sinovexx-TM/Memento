@@ -301,9 +301,10 @@ Item {
             return times[ed];
         }
 
-        /* 2. Last dialogue line; only an external file is complete in advance */
+        /* 2. Last dialogue line, when the list holds the whole track (an
+         * external file, or an embedded track the helper read whole) */
         const model = SubtitleLists.primary;
-        if (model && root.selectedTrackIsExternal()) {
+        if (model && (root.selectedTrackIsExternal() || model.complete)) {
             let last = -1;
             const rows = model.rowCount();
             for (let r = 0; r < rows; ++r) {

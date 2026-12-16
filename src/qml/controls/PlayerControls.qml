@@ -114,14 +114,31 @@ Rectangle {
             from: 0
             to: root.player.state.duration
             chapters: root.player.state.chapters
-            onMoved: root.player.controller.seek(value)
+            /* Dragging: keyframe seeks keep up; one exact seek on release */
+            onMoved: {
+                if (pressed) {
+                    root.player.controller.seekPreview(value);
+                } else {
+                    root.player.controller.seek(value);
+                }
+            }
+            onPressedChanged: {
+                if (!pressed) {
+                    root.player.controller.seek(value);
+                }
+            }
 
             Timer {
                 id: durationUpdateTimer
                 interval: 250
                 running: true
                 repeat: true
-                onTriggered: durationSlider.value = root.player.state.timePosition
+                /* Not while dragging: the bar stays where the cursor is */
+                onTriggered: {
+                    if (!durationSlider.pressed) {
+                        durationSlider.value = root.player.state.timePosition;
+                    }
+                }
             }
         }
 

@@ -22,6 +22,9 @@
 
 #include <QRegularExpression>
 
+#include <algorithm>
+#include <cmath>
+
 #include "state/context.h"
 
 SubtitleListModel::SubtitleListModel(Context *context, QObject *parent) :
@@ -149,6 +152,28 @@ qsizetype SubtitleListModel::addSubtitle(
         return -1;
     }
 
+    /* Fork: a line read from the whole track at this time becomes mpv's
+     * line (mpv's text and times), so no row is listed twice */
+    constexpr double TRACK_DELTA = 0.06;
+    for (size_t i = 0; i < m_items.size(); ++i)
+    {
+        SubtitleEntry &item = m_items[i];
+        if (item.start > start + TRACK_DELTA)
+        {
+            break;
+        }
+        if (item.fromTrack && std::abs(item.start - start) < TRACK_DELTA)
+        {
+            item.text = text;
+            item.start = start;
+            item.end = end;
+            item.fromTrack = false;
+            const QModelIndex index = createIndex(int(i), 0);
+            emit dataChanged(index, index, {TextRole, StartRole, EndRole});
+            return qsizetype(i);
+        }
+    }
+
     auto itemIt = std::lower_bound(
         std::begin(m_items),
         std::end(m_items),
@@ -252,6 +277,11 @@ void SubtitleListModel::clear()
     beginResetModel();
     m_items.clear();
     endResetModel();
+    if (m_complete)
+    {
+        m_complete = false;
+        emit completeChanged();
+    }
 }
 
 void SubtitleListModel::setItems(std::vector<SubtitleEntry> &&items)
@@ -261,6 +291,65 @@ void SubtitleListModel::setItems(std::vector<SubtitleEntry> &&items)
     beginResetModel();
     m_items = std::move(items);
     endResetModel();
+    if (!m_complete)
+    {
+        m_complete = true;
+        emit completeChanged();
+    }
+}
+
+void SubtitleListModel::mergeTrack(std::vector<SubtitleEntry> &&entries)
+{
+    constexpr double TRACK_DELTA = 0.06;
+
+    if (m_blockAdds || entries.empty())
+    {
+        return;
+    }
+
+    std::vector<SubtitleEntry> merged = m_items;
+    merged.reserve(m_items.size() + entries.size());
+    for (SubtitleEntry &entry : entries)
+    {
+        if (entry.text.trimmed().isEmpty())
+        {
+            continue;
+        }
+        const bool listed = std::any_of(
+            std::begin(m_items), std::end(m_items),
+            [&entry] (const SubtitleEntry &item) -> bool
+            {
+                return std::abs(item.start - entry.start) < TRACK_DELTA;
+            }
+        );
+        if (!listed)
+        {
+            entry.fromTrack = true;
+            merged.emplace_back(std::move(entry));
+        }
+    }
+    std::stable_sort(
+        std::begin(merged), std::end(merged),
+        [] (const SubtitleEntry &lhs, const SubtitleEntry &rhs) -> bool
+        {
+            return lhs.start < rhs.start;
+        }
+    );
+
+    m_selectionModel->clear();
+    beginResetModel();
+    m_items = std::move(merged);
+    endResetModel();
+    if (!m_complete)
+    {
+        m_complete = true;
+        emit completeChanged();
+    }
+}
+
+bool SubtitleListModel::complete() const noexcept
+{
+    return m_complete;
 }
 
 const std::vector<SubtitleEntry> &SubtitleListModel::items() const noexcept

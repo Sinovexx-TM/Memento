@@ -35,4 +35,8 @@ struct SubtitleEntry
 
     /* End time in seconds */
     double end{0};
+
+    /* Fork: read from the whole embedded track, not yet shown by mpv. The
+     * line mpv shows at the same time takes its place (same row). */
+    bool fromTrack{false};
 };

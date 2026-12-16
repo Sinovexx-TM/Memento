@@ -172,6 +172,17 @@ public:
     Q_INVOKABLE void seek(double time);
 
     /**
+     * @brief Fork: fast seek to the keyframe nearest a time, for dragging
+     * the seek bar. An exact seek decodes from the keyframe before every
+     * position the bar passes, which in a long-GOP .mkv (HEVC anime) can't
+     * keep up and leaves the picture stuck; seek() once on release lands on
+     * the exact frame.
+     *
+     * @param time The time in seconds.
+     */
+    Q_INVOKABLE void seekPreview(double time);
+
+    /**
      * @brief Pauses playback.
      */
     Q_INVOKABLE void pause();

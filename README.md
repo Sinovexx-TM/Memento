@@ -58,9 +58,13 @@ page.
 
 - **Arrow keys**: ← / → jump a few seconds (you choose how many) or one
   subtitle line (Settings > Behavior). Seeking is frame-exact, so rewinding
-  doesn't snap back. Line jumps reach lines you haven't played yet, also
-  in subtitles built into an `.mkv` (the word-highlighting helper reads the
-  whole track; without it, only lines already played).
+  doesn't snap back. Dragging the progress bar moves through the video
+  smoothly (it lands on the exact frame when you let go).
+- **Whole subtitle track in an `.mkv`**: subtitles built into the video are
+  read whole when it opens (by the word-highlighting helper), so the
+  subtitle list, line jumps, the card builder's added lines, `{context}`,
+  known % and the Toggl end know every line, not only the ones played.
+  Without the helper, only lines already played are listed.
 - **Clean titles**: `[Group] Show - 13 (BD 1080p).mkv` shows as
   "Show · Episode 13" everywhere (see [File names](#file-names)).
 

@@ -30,6 +30,12 @@
 #include <qcoro/qcorotask.h>
 #endif // MEMENTO_SYSTEM_QCORO
 
+#include <QHash>
+#include <QNetworkAccessManager>
+#include <vector>
+
+#include "subtitle/subtitleentry.h"
+
 class Context;
 class MpvSubtitle;
 class SubtitleListModel;
@@ -110,6 +116,28 @@ private slots:
     QCoro::Task<void> readExternalSubtitles(
         QPointer<SubtitleListModel> model, QString path);
 
+    /**
+     * @brief Fork: read a whole embedded track from the video file through
+     * the highlight helper (POST /track, SinoSensei's highlight_server.py on
+     * port 8766) and merge its lines into the model. mpv only reports the
+     * lines it has played, so without this an embedded track's list (the
+     * card builder, line jumps, the subtitle list, {context}, known %, the
+     * Toggl end) only knows what was watched. No helper = no change.
+     *
+     * @param model The model of the track.
+     * @param path The video file.
+     * @param stream The track's index among the file's own subtitle streams.
+     */
+    void readEmbeddedTrack(
+        QPointer<SubtitleListModel> model, const QString &path, int stream);
+
+    /**
+     * @brief Fork: merge a track's lines into a model and select the lines
+     * at the current position again.
+     */
+    void mergeTrackLines(
+        SubtitleListModel *model, std::vector<SubtitleEntry> entries);
+
 private:
     /* The application context */
     Context *m_context{nullptr};
@@ -119,4 +147,12 @@ private:
 
     /* The subtitle list models */
     QList<SubtitleListModel *> m_models;
+
+    /* Fork: requests to the highlight helper */
+    QNetworkAccessManager *m_network{nullptr};
+
+    /* Fork: whole embedded tracks already read, by "path#stream", for the
+     * current file only (the track list changes more than once per file) */
+    QHash<QString, std::vector<SubtitleEntry>> m_trackCache;
+    QString m_trackCachePath;
 };

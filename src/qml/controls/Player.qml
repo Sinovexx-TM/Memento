@@ -70,92 +70,14 @@ MpvPlayer {
     property real lineJumpTarget: -1
     property real lineJumpAt: 0
 
-    /* Fork: line start times of the whole embedded subtitle track, read
-     * from the video file by the highlight helper (POST /track, the same
-     * read the card builder uses). Memento's list only holds the lines
-     * played so far for an embedded track, so without this a line jump
-     * after a resume or a seek fell back to mpv's sub-seek. Empty for an
-     * external file (already read whole) or when the helper isn't running. */
-    property var trackStarts: []
-    property string trackKey: ""
-    property int trackRequest: 0
-
-    /* Index of the playing embedded track among the file's own subtitle
-     * streams (mpv lists those first, in file order), or -1 */
-    function embeddedSubStream() {
-        const tracks = root.state.subtitleTracks;
-        const sid = root.state.sid;
-        let index = 0;
-        for (let i = 0; i < tracks.length; ++i) {
-            if (tracks[i].id === sid) {
-                return tracks[i].external ? -1 : index;
-            }
-            if (!tracks[i].external) {
-                ++index;
-            }
-        }
-        return -1;
-    }
-
-    function loadTrackStarts() {
-        const path = root.state.path || "";
-        const stream = root.embeddedSubStream();
-        const key = stream >= 0 && path.length > 0 ? path + "#" + stream : "";
-        if (key === root.trackKey) {
-            return;
-        }
-        root.trackKey = key;
-        root.trackStarts = [];
-        const request = ++root.trackRequest;
-        if (key.length === 0) {
-            return;
-        }
-        const xhr = new XMLHttpRequest();
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState !== XMLHttpRequest.DONE ||
-                request !== root.trackRequest || xhr.status !== 200) {
-                return;
-            }
-            let lines = [];
-            try {
-                lines = JSON.parse(xhr.responseText).lines || [];
-            } catch (e) {
-                return;
-            }
-            const starts = [];
-            for (const line of lines) {
-                if (String(line.text ?? "").trim().length > 0 &&
-                    typeof line.start === "number") {
-                    starts.push(line.start);
-                }
-            }
-            root.trackStarts = starts;
-        };
-        xhr.open("POST", "http://127.0.0.1:8766/track");
-        xhr.setRequestHeader("Content-Type", "application/json");
-        xhr.send(JSON.stringify({ file: path, stream: stream }));
-    }
-
-    /* Read the track once the file's tracks are known; track list changes
-     * re-check, but the same file and stream isn't read twice */
-    Timer {
-        id: trackStartsTimer
-        interval: 1500
-        onTriggered: root.loadTrackStarts()
-    }
-    Connections {
-        target: root.state
-        function onPathChanged() { trackStartsTimer.restart(); }
-        function onSidChanged() { trackStartsTimer.restart(); }
-        function onSubtitleTracksChanged() { trackStartsTimer.restart(); }
-    }
-
     /**
      * Jump to the previous (-1) or next (1) dialogue line. Uses the subtitle
-     * list's times, plus the whole embedded track's (trackStarts) so lines
-     * that haven't been played yet work in an .mkv too; mpv's sub-seek only
-     * when neither knows a line. Times are shifted by the subtitle delay,
-     * as in the card builder.
+     * list's times: the whole track for an external file, and for an
+     * embedded one once the highlight helper has read it (see
+     * SubtitleListManager::readEmbeddedTrack), so lines that haven't been
+     * played yet work in an .mkv too; mpv's sub-seek only when the list has
+     * no line there. Times are shifted by the subtitle delay, as in the
+     * card builder.
      */
     function jumpLine(direction) {
         const model = SubtitleLists.primary;
@@ -174,9 +96,6 @@ MpvPlayer {
                     starts.push(model.data(index, SubtitleListModel.StartRole) + delay);
                 }
             }
-        }
-        for (const s of root.trackStarts) {
-            starts.push(s + delay);
         }
         let target = -1;
         if (direction > 0) {

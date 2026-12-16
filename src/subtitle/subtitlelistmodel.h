@@ -43,6 +43,14 @@ class SubtitleListModel : public QAbstractListModel
         CONSTANT
     )
 
+    /* Fork: true when the list holds every line of the track (an external
+     * file, or an embedded track read whole), not only the lines played */
+    Q_PROPERTY(
+        bool complete
+        READ complete
+        NOTIFY completeChanged
+    )
+
 public:
     enum ItemRoles
     {
@@ -153,6 +161,22 @@ public:
     void setItems(std::vector<SubtitleEntry> &&entries);
 
     /**
+     * @brief Fork: add the lines of a whole embedded track to the lines
+     * already played. A line is added when no listed line starts at about
+     * the same time; listed lines keep mpv's text. Later lines from mpv
+     * still come in and take over the track's line at their time.
+     *
+     * @param entries Every line of the track, in file time.
+     */
+    void mergeTrack(std::vector<SubtitleEntry> &&entries);
+
+    /**
+     * @brief Fork: whether the list holds every line of its track.
+     */
+    [[nodiscard]]
+    bool complete() const noexcept;
+
+    /**
      * @brief Get the backing list of items.
      *
      * @return The backing list of items.
@@ -169,6 +193,11 @@ signals:
      */
     void positionSelected(int start, int end);
 
+    /**
+     * @brief Emitted when complete() changes.
+     */
+    void completeChanged();
+
 private:
     /* The application context */
     Context *m_context{nullptr};
@@ -178,6 +207,9 @@ private:
 
     /* true to block addSubtitle() calls, false to accept */
     bool m_blockAdds{false};
+
+    /* true when every line of the track is listed */
+    bool m_complete{false};
 
     /* List of items sorted by start time */
     std::vector<SubtitleEntry> m_items;
