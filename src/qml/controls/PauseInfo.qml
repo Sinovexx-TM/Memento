@@ -202,7 +202,7 @@ Item {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     root.player.watchTracker.flush();
-                    root.player.library.open();
+                    root.player.showLibraryPage("anime");
                 }
             }
 

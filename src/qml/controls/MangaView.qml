@@ -27,7 +27,6 @@ Rectangle {
     /* Settings dialog: waiting for MangaLibrary.mokuroChecked */
     property bool mokuroChecking: false
     /* Opened from the Library (or with no video): the arrow goes back there */
-    property bool fromLibrary: false
     readonly property bool hasFile: (root.player.state.path ?? "").length > 0
 
     /* Series page: the volume whose numbers are shown */
@@ -61,26 +60,16 @@ Rectangle {
     property alias reader: reader
     color: "#141414"
 
-    function open(fromLibrary) {
-        root.fromLibrary = !!fromLibrary;
-        root.show();
-    }
-
-    /* Show again without changing where the arrow goes (back from the Manga list) */
-    function show() {
+    function open() {
         root.refresh();
         root.visible = true;
         root.forceActiveFocus();
         root.player.watchTracker.leave();
     }
 
+    /* Back to the video (one of the Library's tabs: Player.leaveLibrary) */
     function close() {
-        root.visible = false;
-        if (root.fromLibrary || !root.hasFile) {
-            root.player.library.open();
-        } else {
-            root.player.forceActiveFocus();
-        }
+        root.player.leaveLibrary();
     }
 
     function back() {
@@ -91,12 +80,6 @@ Rectangle {
         }
     }
 
-    /* The Anime tab */
-    function showAnime() {
-        root.currentKey = "";
-        root.visible = false;
-        root.player.library.open();
-    }
 
     function refresh() {
         root.volumes = MangaLibrary.volumes();
@@ -422,33 +405,6 @@ Rectangle {
         }
     }
 
-    /* Header tab (Anime / Manga): white when it's this page */
-    component HeaderTab: Rectangle {
-        id: tab
-        property string text: ""
-        property bool active: false
-        signal clicked()
-        implicitWidth: tabLabel.implicitWidth + 26
-        implicitHeight: 30
-        radius: 8
-        color: tab.active ? "#3a3a3f" : (tabArea.containsMouse ? "#2e2e33" : "transparent")
-        Text {
-            id: tabLabel
-            anchors.centerIn: parent
-            text: tab.text
-            color: tab.active ? "#ffffff" : "#aaaaaa"
-            font.pixelSize: 13
-            font.bold: tab.active
-        }
-        MouseArea {
-            id: tabArea
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: tab.clicked()
-        }
-    }
-
     /* Square icon button with a tooltip (svg icon or a text glyph) */
     component HeaderIcon: Rectangle {
         id: hicon
@@ -631,7 +587,7 @@ Rectangle {
 
         /* Series page: back to all series; home opened from a video: back to it */
         BackArrow {
-            visible: root.currentKey.length > 0 || (!root.fromLibrary && root.hasFile)
+            visible: root.currentKey.length > 0 || root.hasFile
             tip: root.currentKey.length > 0 ? qsTr("All series") : qsTr("Back to video")
             onClicked: root.back()
         }
@@ -643,44 +599,15 @@ Rectangle {
             font.bold: true
         }
 
-        /* Places as tabs (this page is Manga) */
-        Rectangle {
+        LibraryTabs {
             Layout.leftMargin: 10
-            implicitWidth: tabRow.implicitWidth + 6
-            implicitHeight: tabRow.implicitHeight + 6
-            radius: 10
-            color: "#222222"
-
-            Row {
-                id: tabRow
-                anchors.centerIn: parent
-                spacing: 2
-
-                HeaderTab {
-                    text: qsTr("Anime")
-                    onClicked: root.showAnime()
-                }
-                HeaderTab {
-                    text: qsTr("Manga")
-                    active: true
-                    onClicked: root.currentKey.length > 0 ? root.back() : undefined
-                }
-            }
+            player: root.player
+            page: "manga"
+            onHomeRequested: root.currentKey = ""
         }
 
         Item {
             Layout.fillWidth: true
-        }
-
-        PageButton {
-            visible: MalClient.loggedIn
-            text: qsTr("Manga list")
-            radius: 8
-            implicitHeight: 34
-            onClicked: {
-                root.visible = false;
-                root.player.mangaListView.open();
-            }
         }
 
         HeaderIcon {

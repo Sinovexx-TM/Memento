@@ -32,9 +32,9 @@ Rectangle {
         root.reload();
     }
 
+    /* Back to the video (one of the Library's tabs: Player.leaveLibrary) */
     function close() {
-        root.visible = false;
-        root.player.mangaView.show();
+        root.player.leaveLibrary();
     }
 
     function reload() {
@@ -132,14 +132,20 @@ Rectangle {
             spacing: 12
 
             BackArrow {
-                tip: qsTr("Back to Manga")
+                visible: (root.player.state.path ?? "").length > 0
+                tip: qsTr("Back to video")
                 onClicked: root.close()
             }
             Text {
-                text: qsTr("Manga list")
+                text: qsTr("Library")
                 color: "#f2f2f2"
                 font.pixelSize: 26
                 font.bold: true
+            }
+            LibraryTabs {
+                Layout.leftMargin: 10
+                player: root.player
+                page: "mangaList"
             }
             Text {
                 Layout.fillWidth: true

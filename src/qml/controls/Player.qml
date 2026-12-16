@@ -128,6 +128,39 @@ MpvPlayer {
         }
     }
 
+    /* Fork: the Library is four pages shown as tabs (LibraryTabs): Anime,
+     * Anime list, Manga, Manga list. Only one shows at a time; leaving goes
+     * back to the video, and with no video there is nothing to leave to, so
+     * the Library stays. */
+    readonly property bool hasFile: (root.state.path ?? "").length > 0
+
+    function showLibraryPage(page) {
+        libraryView.visible = false;
+        malView.visible = false;
+        mangaView.visible = false;
+        mangaListView.visible = false;
+        if (page === "animeList") {
+            malView.open();
+        } else if (page === "manga") {
+            mangaView.open();
+        } else if (page === "mangaList") {
+            mangaListView.open();
+        } else {
+            libraryView.open();
+        }
+    }
+
+    function leaveLibrary() {
+        if (!root.hasFile) {
+            return;
+        }
+        libraryView.visible = false;
+        malView.visible = false;
+        mangaView.visible = false;
+        mangaListView.visible = false;
+        root.forceActiveFocus();
+    }
+
     function openOptions() {
         menu.openOptions();
     }
@@ -886,7 +919,7 @@ MpvPlayer {
             root.watchTracker.suspended = false;
             root.toggl.suspended = false;
             if (origin.library) {
-                libraryView.open();
+                root.showLibraryPage("anime");
             }
         });
     }
@@ -1856,7 +1889,7 @@ MpvPlayer {
                 return;
             switch (name) {
             case "back":
-                libraryView.open();
+                root.showLibraryPage("anime");
                 break;
             case "a":
                 if (root.state.pause)

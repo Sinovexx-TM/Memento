@@ -330,7 +330,7 @@ Rectangle {
         if (root.current !== null) {
             root.showSeries(null);
         } else {
-            root.close();
+            root.player.leaveLibrary();
         }
     }
 
@@ -383,33 +383,6 @@ Rectangle {
             ctx.closePath();
             ctx.fill();
             ctx.stroke();
-        }
-    }
-
-    /* Header tab (Anime / Manga / Anime list): white when it's this page */
-    component HeaderTab: Rectangle {
-        id: tab
-        property string text: ""
-        property bool active: false
-        signal clicked()
-        implicitWidth: tabLabel.implicitWidth + 26
-        implicitHeight: 30
-        radius: 8
-        color: tab.active ? "#3a3a3f" : (tabArea.containsMouse ? "#2e2e33" : "transparent")
-        Text {
-            id: tabLabel
-            anchors.centerIn: parent
-            text: tab.text
-            color: tab.active ? "#ffffff" : "#aaaaaa"
-            font.pixelSize: 13
-            font.bold: tab.active
-        }
-        MouseArea {
-            id: tabArea
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: tab.clicked()
         }
     }
 
@@ -510,7 +483,7 @@ Rectangle {
         BackArrow {
             visible: root.current !== null || root.hasFile
             tip: root.current !== null ? qsTr("All series") : qsTr("Back to video")
-            onClicked: root.current !== null ? root.showSeries(null) : root.close()
+            onClicked: root.current !== null ? root.showSeries(null) : root.player.leaveLibrary()
         }
 
         Text {
@@ -520,40 +493,11 @@ Rectangle {
             font.bold: true
         }
 
-        /* Places as tabs (this page is Anime) */
-        Rectangle {
+        LibraryTabs {
             Layout.leftMargin: 10
-            implicitWidth: tabRow.implicitWidth + 6
-            implicitHeight: tabRow.implicitHeight + 6
-            radius: 10
-            color: "#222222"
-
-            Row {
-                id: tabRow
-                anchors.centerIn: parent
-                spacing: 2
-
-                HeaderTab {
-                    text: qsTr("Anime")
-                    active: true
-                    onClicked: root.current !== null ? root.showSeries(null) : undefined
-                }
-                HeaderTab {
-                    text: qsTr("Manga")
-                    onClicked: {
-                        root.visible = false;
-                        root.player.mangaView.open(true);
-                    }
-                }
-                HeaderTab {
-                    visible: MalClient.loggedIn
-                    text: qsTr("Anime list")
-                    onClicked: {
-                        root.visible = false;
-                        root.player.malView.open(true);
-                    }
-                }
-            }
+            player: root.player
+            page: "anime"
+            onHomeRequested: root.showSeries(null)
         }
 
         Item {

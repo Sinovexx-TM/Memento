@@ -104,19 +104,10 @@ MenuBar {
         title: qsTr("&Media")
         width: Math.max(contentWidth + leftPadding + rightPadding, root.minimumMenuWidth)
 
+        /* Fork: one way in; Anime list, Manga and Manga list are its tabs */
         Action {
             text: qsTr("&Library...")
-            onTriggered: root.player.library.open()
-        }
-
-        Action {
-            text: qsTr("&MyAnimeList...")
-            onTriggered: root.player.malView.open()
-        }
-
-        Action {
-            text: qsTr("M&anga...")
-            onTriggered: root.player.mangaView.open()
+            onTriggered: root.player.showLibraryPage("anime")
         }
 
         MenuSeparator { }

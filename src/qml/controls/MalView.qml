@@ -17,7 +17,6 @@ Rectangle {
     property string error: ""
     property bool loading: false
     /* Opened from the Library: closing goes back there */
-    property bool fromLibrary: false
 
     readonly property bool hasFile: (root.player.state.path ?? "").length > 0
     readonly property var shown: root.list
@@ -27,8 +26,7 @@ Rectangle {
     visible: false
     color: "#141414"
 
-    function open(fromLibrary) {
-        root.fromLibrary = !!fromLibrary;
+    function open() {
         root.list = MalClient.cachedList();
         root.visible = true;
         root.forceActiveFocus();
@@ -36,20 +34,9 @@ Rectangle {
         root.reload();
     }
 
+    /* Back to the video (one of the Library's tabs: Player.leaveLibrary) */
     function close() {
-        root.visible = false;
-        if (root.fromLibrary || !root.hasFile) {
-            root.fromLibrary = false;
-            root.player.library.open();
-        } else {
-            root.player.forceActiveFocus();
-        }
-    }
-
-    function toLibrary() {
-        root.fromLibrary = false;
-        root.visible = false;
-        root.player.library.open();
+        root.player.leaveLibrary();
     }
 
     function reload() {
@@ -115,14 +102,20 @@ Rectangle {
             spacing: 12
 
             BackArrow {
-                tip: root.fromLibrary || !root.hasFile ? qsTr("Back to Library") : qsTr("Back to video")
+                visible: root.hasFile
+                tip: qsTr("Back to video")
                 onClicked: root.close()
             }
             Text {
-                text: qsTr("Anime list")
+                text: qsTr("Library")
                 color: "#f2f2f2"
                 font.pixelSize: 26
                 font.bold: true
+            }
+            LibraryTabs {
+                Layout.leftMargin: 10
+                player: root.player
+                page: "animeList"
             }
             Text {
                 Layout.fillWidth: true
@@ -148,11 +141,6 @@ Rectangle {
             PageButton {
                 text: qsTr("Open MAL")
                 onClicked: MalClient.openUrl("https://myanimelist.net/animelist/" + MalClient.userName)
-            }
-            PageButton {
-                visible: !root.fromLibrary
-                text: qsTr("Library")
-                onClicked: root.toLibrary()
             }
             PageButton {
                 text: qsTr("Settings")

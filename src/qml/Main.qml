@@ -168,7 +168,7 @@ ApplicationWindow {
                     if (!player.controller.loadArgs(Qt.application.arguments))
                     {
                         /* Started without a file: show the library */
-                        player.library.open();
+                        player.showLibraryPage("anime");
                     }
                 }
             }
