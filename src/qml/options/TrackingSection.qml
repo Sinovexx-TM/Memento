@@ -125,7 +125,7 @@ Page {
                             wrapMode: Label.WordWrap
                             text: qsTr("Ask to log finished episodes to Toggl")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: TogglClient.enabled
                             onClicked: TogglClient.enabled = checked
@@ -185,7 +185,7 @@ Page {
                             wrapMode: Label.WordWrap
                             text: qsTr("Log time actually played (no pauses or skips) instead of the full length")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: TogglClient.usePlayedTime
                             onClicked: TogglClient.usePlayedTime = checked
@@ -341,7 +341,7 @@ Page {
                             wrapMode: Label.WordWrap
                             text: qsTr("Offer to update MyAnimeList when an episode ends")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MalClient.enabled
                             onClicked: MalClient.enabled = checked
@@ -389,14 +389,14 @@ Page {
                                       qsTr("Logged in as %1").arg(MalClient.userName.length > 0 ? MalClient.userName : "…") :
                                       qsTr("Not logged in")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             visible: !MalClient.loggedIn
                             enabled: MalClient.clientId.length > 0
                             text: qsTr("Log in…")
                             onClicked: MalClient.login()
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             visible: MalClient.loggedIn
                             text: qsTr("Log out")

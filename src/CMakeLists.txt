@@ -72,6 +72,8 @@ qt_add_qml_module(
         qml/controls/SettingsBoxSeparator.qml
         qml/controls/SectionHeader.qml
         qml/controls/LinkButton.qml
+        qml/controls/SettingsSwitch.qml
+        qml/controls/SettingsButton.qml
         qml/controls/SideBarList.qml
         qml/controls/StrokeLabel.qml
         qml/controls/SubtitleList.qml

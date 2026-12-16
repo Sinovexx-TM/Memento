@@ -185,7 +185,8 @@ Page {
                             color: root.mokuroChecking ? "#8a8a90" :
                                    root.mokuroInstalled ? "#7fe39b" : "#ff8a8c"
                         }
-                        Button {
+                        SettingsButton {
+                            kind: "primary"
                             visible: root.mokuroChecked && !root.mokuroChecking && !root.mokuroInstalled
                             enabled: !MangaLibrary.running
                             text: MangaLibrary.running && MangaLibrary.jobKind === "install" ?
@@ -225,7 +226,7 @@ Page {
                             detail: MangaLibrary.root.length > 0 ?
                                 MangaLibrary.root : qsTr("Not chosen yet. One folder per series inside it.")
                         }
-                        Button {
+                        SettingsButton {
                             text: qsTr("Choose…")
                             onClicked: folderDialog.open()
                         }
@@ -240,7 +241,7 @@ Page {
                             text: qsTr("Show two pages side by side")
                             detail: qsTr("D in the reader switches between one and two pages.")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: root.optionOn("manga-double")
                             onClicked: WatchHistory.setOption("manga-double", checked)

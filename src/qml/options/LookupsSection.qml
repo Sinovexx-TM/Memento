@@ -99,7 +99,7 @@ Page {
                             wrapMode: Label.WordWrap
                             text: qsTr("Look words up with the real Yomitan (Memento's own popup is only used when this is off or the overlay can't start)")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             enabled: YomitanOverlay.available
                             checked: YomitanOverlay.enabled
@@ -125,7 +125,7 @@ Page {
                             wrapMode: Label.WordWrap
                             text: qsTr("Yomitan's own settings: dictionaries, Anki card format, scanning, Backup (import your Chrome Yomitan's settings and dictionaries there)")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             enabled: YomitanOverlay.active
                             text: qsTr("Open")
@@ -144,7 +144,7 @@ Page {
                             wrapMode: Label.WordWrap
                             text: qsTr("Show the overlay's text in red (to check it lines up with the subtitles)")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: YomitanOverlay.showText
                             onClicked: YomitanOverlay.showText = checked
@@ -158,7 +158,7 @@ Page {
                             wrapMode: Label.WordWrap
                             text: qsTr("The overlay isn't running.")
                         }
-                        Button {
+                        SettingsButton {
                             text: qsTr("Restart")
                             onClicked: YomitanOverlay.restart()
                         }
@@ -183,7 +183,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Exact")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchMatcherExact
                             onClicked: MementoSettings.searchMatcherExact = checked
@@ -200,7 +200,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Deconjugation")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchMatcherDeconj
                             onClicked: MementoSettings.searchMatcherDeconj = checked
@@ -224,7 +224,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("MeCab IPAdic")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchMatcherMecabIpadic
                             onClicked: MementoSettings.searchMatcherMecabIpadic = checked
@@ -338,7 +338,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Search using middle mouse button")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchMiddleMouseScan
                             onClicked: MementoSettings.searchMiddleMouseScan = checked
@@ -389,7 +389,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Auto play first result audio")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchAutoPlayAudio
                             onClicked: MementoSettings.searchAutoPlayAudio = checked
@@ -406,7 +406,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Show add to Anki glossary checkbox")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchShowAnkiGlossaryCheckbox
                             onClicked: MementoSettings.searchShowAnkiGlossaryCheckbox = checked
@@ -485,7 +485,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Term Expression Font")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: MementoSettings.interfaceSearchExpressionFont.family
                             onClicked: searchExpressionFontDialog.open()
@@ -508,7 +508,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Bold")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchExpressionFont.bold
                             onClicked: {
@@ -529,7 +529,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Italics")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchExpressionFont.italic
                             onClicked: {
@@ -550,7 +550,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Term Reading Font")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: MementoSettings.interfaceSearchReadingFont.family
                             onClicked: searchReadingFontDialog.open()
@@ -573,7 +573,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Bold")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchReadingFont.bold
                             onClicked: {
@@ -594,7 +594,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Italics")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchReadingFont.italic
                             onClicked: {
@@ -615,7 +615,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Term Conjugation Explanation Font")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: MementoSettings.interfaceSearchConjFont.family
                             onClicked: searchConjFontDialog.open()
@@ -638,7 +638,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Bold")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchConjFont.bold
                             onClicked: {
@@ -659,7 +659,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Italics")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchConjFont.italic
                             onClicked: {
@@ -680,7 +680,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Tag Font")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: MementoSettings.interfaceSearchTagFont.family
                             onClicked: searchTagFontDialog.open()
@@ -703,7 +703,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Bold")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchTagFont.bold
                             onClicked: {
@@ -724,7 +724,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Italics")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchTagFont.italic
                             onClicked: {
@@ -745,7 +745,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Glossary Font")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: MementoSettings.interfaceSearchGlossaryFont.family
                             onClicked: searchGlossaryFontDialog.open()
@@ -768,7 +768,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Bold")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchGlossaryFont.bold
                             onClicked: {
@@ -789,7 +789,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Italics")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchGlossaryFont.italic
                             onClicked: {
@@ -810,7 +810,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Kanji Font")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: MementoSettings.interfaceSearchKanjiFont.family
                             onClicked: searchKanjiFontDialog.open()
@@ -833,7 +833,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Bold")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchKanjiFont.bold
                             onClicked: {
@@ -854,7 +854,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Italics")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchKanjiFont.italic
                             onClicked: {
@@ -886,7 +886,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Open in a separate window")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSearchWindow
                             onClicked: MementoSettings.interfaceSearchWindow = checked

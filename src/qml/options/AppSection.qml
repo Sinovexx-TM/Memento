@@ -136,7 +136,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Check for updates on launch")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.applicationAutoUpdateCheck
                             onClicked: MementoSettings.applicationAutoUpdateCheck = checked
@@ -163,7 +163,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Use system icons")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSystemIcons
                             onClicked: MementoSettings.interfaceSystemIcons = checked
@@ -190,7 +190,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Enabled")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.ocrEnabled
                             onClicked: MementoSettings.ocrEnabled = checked
@@ -207,7 +207,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Use GPU acceleration")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.ocrUseGpu
                             onClicked: MementoSettings.ocrUseGpu = checked

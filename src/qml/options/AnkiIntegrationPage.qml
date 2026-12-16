@@ -79,13 +79,13 @@ Page {
                 font.bold: true
             }
 
-            Button {
+            SettingsButton {
                 text: qsTr("New profile…")
                 flat: true
                 onClicked: addProfileDialog.open()
             }
 
-            Button {
+            SettingsButton {
                 text: qsTr("Delete this profile")
                 flat: true
                 onClicked: AnkiConfig.removeProfile(AnkiConfig.profile.name)
@@ -239,7 +239,7 @@ Page {
                             text: qsTr("Show the card builder before adding a card to Anki")
                             wrapMode: Text.Wrap
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchCardBuilder
                             onClicked: MementoSettings.searchCardBuilder = checked
@@ -267,7 +267,7 @@ Page {
                                 wrapMode: Text.Wrap
                             }
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: root.reviewLater
                             onClicked: {
@@ -287,7 +287,7 @@ Page {
                             text: qsTr("Ask to review them after every episode")
                             wrapMode: Text.Wrap
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             enabled: root.reviewLater
                             checked: root.reviewAsk
@@ -316,7 +316,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Enable Anki integration")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: AnkiConfig.enabled
                             onClicked: AnkiConfig.enabled = checked
@@ -333,7 +333,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Show advanced settings")
                         }
-                        Switch {
+                        SettingsSwitch {
                             id: advancedSwitch
                             Layout.alignment: Qt.AlignRight
                         }
@@ -475,7 +475,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Use API key")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: AnkiConfig.profile.useApiKey
                             onClicked: AnkiConfig.profile.useApiKey = checked
@@ -513,7 +513,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Test connection")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("Connect")
                             onClicked: {
@@ -699,7 +699,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Audio media normalization")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: AnkiConfig.profile.audioNormalize
                             onClicked: AnkiConfig.profile.audioNormalize = checked

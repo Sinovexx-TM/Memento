@@ -41,13 +41,13 @@ Page {
                 font.bold: true
             }
 
-            Button {
+            SettingsButton {
                 text: qsTr("New profile…")
                 flat: true
                 onClicked: addProfileDialog.open()
             }
 
-            Button {
+            SettingsButton {
                 text: qsTr("Delete this profile")
                 flat: true
                 enabled: MementoSettings.keybinds.profile

@@ -96,7 +96,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Auto fit media on load")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.behaviorAutoFit
                             onClicked: MementoSettings.behaviorAutoFit = checked
@@ -142,7 +142,7 @@ Page {
                             text: qsTr("Use the Netflix-style player controls")
                             wrapMode: Text.Wrap
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchNetflixControls
                             onClicked: MementoSettings.searchNetflixControls = checked
@@ -159,7 +159,7 @@ Page {
                             text: qsTr("Show the show and episode name with the controls, and when paused")
                             wrapMode: Text.Wrap
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchEpisodeInfo
                             onClicked: MementoSettings.searchEpisodeInfo = checked
@@ -249,7 +249,7 @@ Page {
                             wrapMode: Label.WordWrap
                             text: qsTr("Show the file name on the pause screen")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: String(WatchHistory.option("pause-file-name", false)) === "true"
                             onClicked: WatchHistory.setOption("pause-file-name", checked)
@@ -267,7 +267,7 @@ Page {
                             wrapMode: Label.WordWrap
                             text: qsTr("Show the folder name on Library series pages")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: String(WatchHistory.option("series-folder-name", true)) === "true"
                             onClicked: WatchHistory.setOption("series-folder-name", checked)
@@ -362,7 +362,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Allow mpv to control cursor visibility")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.behaviorOscMpvCursor
                             onClicked: MementoSettings.behaviorOscMpvCursor = checked
@@ -379,7 +379,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Show preview thumbnails")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.behaviorOscPreviewThumbnails
                             onClicked: MementoSettings.behaviorOscPreviewThumbnails = checked
@@ -449,7 +449,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Custom file directory")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: qsTr("Browse")
                             onClicked: customFolderDialog.open()

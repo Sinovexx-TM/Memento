@@ -116,7 +116,7 @@ Page {
                         Layout.fillWidth: true
                         Layout.margins: 10
 
-                        Switch {
+                        SettingsSwitch {
                             checked: rootDelegate.model.enabled
                             onClicked: rootDelegate.model.enabled = checked
                         }

@@ -216,7 +216,7 @@ Page {
             maximumLineCount: 2
             elide: Text.ElideRight
         }
-        Switch {
+        SettingsSwitch {
             id: quickSwitch
             anchors {
                 right: parent.right
@@ -482,8 +482,9 @@ Page {
                                 font.pixelSize: 12
                                 elide: Text.ElideRight
                             }
-                            LinkButton {
+                            SettingsButton {
                                 id: resetLink
+                                kind: "outline"
                                 anchors {
                                     right: parent.right
                                     rightMargin: 12

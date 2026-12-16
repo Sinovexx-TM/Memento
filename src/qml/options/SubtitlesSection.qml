@@ -261,7 +261,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Font")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: MementoSettings.interfaceSubtitleFont.family
                             onClicked: subtitleFontDialog.open()
@@ -284,7 +284,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Bold")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSubtitleFont.bold
                             onClicked: {
@@ -305,7 +305,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Italics")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSubtitleFont.italic
                             onClicked: {
@@ -465,7 +465,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Automatically pause at the end of subtitles")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.behaviorSubtitlePause
                             onClicked: MementoSettings.behaviorSubtitlePause = checked
@@ -482,7 +482,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Show subtitles when the cursor is at the bottom of the player")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.behaviorSubtitleCursorShow
                             onClicked: MementoSettings.behaviorSubtitleCursorShow = checked
@@ -499,7 +499,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Show secondary subtitles when the cursor is at the top of the player")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.behaviorSecondarySubtitleCursorShow
                             onClicked: MementoSettings.behaviorSecondarySubtitleCursorShow = checked
@@ -526,7 +526,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Hide mpv subtitles while Memento subtitles are visible")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchHideMpvSubs
                             onClicked: MementoSettings.searchHideMpvSubs = checked
@@ -543,7 +543,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Hide Memento subtitles while playing media")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchHideSubs
                             onClicked: MementoSettings.searchHideSubs = checked
@@ -560,7 +560,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Pause when hovering on subtitles")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchPauseOnHover
                             onClicked: MementoSettings.searchPauseOnHover = checked
@@ -578,7 +578,7 @@ Page {
                             text: qsTr("Resume when the cursor leaves the subtitles")
                             enabled: MementoSettings.searchPauseOnHover
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             enabled: MementoSettings.searchPauseOnHover
                             checked: MementoSettings.searchResumeOnHoverExit
@@ -599,7 +599,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Show furigana over subtitles (inaccurate)")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchSubtitleFurigana
                             onClicked: MementoSettings.searchSubtitleFurigana = checked
@@ -616,7 +616,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Replace new lines in subtitles")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.searchReplaceNewlines
                             onClicked: MementoSettings.searchReplaceNewlines = checked
@@ -678,7 +678,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Open in a separate window")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSubtitleListWindow
                             onClicked: MementoSettings.interfaceSubtitleListWindow = checked
@@ -695,7 +695,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Show timestamps")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSubtitleListTimestamps
                             onClicked: MementoSettings.interfaceSubtitleListTimestamps = checked
@@ -712,7 +712,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Primary subtitle font")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: MementoSettings.interfaceSubtitleListPrimaryFont.family
                             onClicked: subtitleListPrimaryFontDialog.open()
@@ -735,7 +735,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Bold")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSubtitleListPrimaryFont.bold
                             onClicked: {
@@ -756,7 +756,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Italics")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSubtitleListPrimaryFont.italic
                             onClicked: {
@@ -777,7 +777,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Secondary subtitle font")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             text: MementoSettings.interfaceSubtitleListSecondaryFont.family
                             onClicked: subtitleListSecondaryFontDialog.open()
@@ -800,7 +800,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Bold")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSubtitleListSecondaryFont.bold
                             onClicked: {
@@ -821,7 +821,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Italics")
                         }
-                        Switch {
+                        SettingsSwitch {
                             Layout.alignment: Qt.AlignRight
                             checked: MementoSettings.interfaceSubtitleListSecondaryFont.italic
                             onClicked: {
@@ -842,7 +842,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Background color")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             Layout.preferredWidth: 50
                             contentItem: Rectangle {
@@ -870,7 +870,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Text color")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             Layout.preferredWidth: 50
                             contentItem: Rectangle {
@@ -898,7 +898,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Hover color")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             Layout.preferredWidth: 50
                             contentItem: Rectangle {
@@ -926,7 +926,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Selection color")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             Layout.preferredWidth: 50
                             contentItem: Rectangle {
@@ -954,7 +954,7 @@ Page {
                             Layout.alignment: Qt.AlignLeft
                             text: qsTr("Hovered selection color")
                         }
-                        Button {
+                        SettingsButton {
                             Layout.alignment: Qt.AlignRight
                             Layout.preferredWidth: 50
                             contentItem: Rectangle {
