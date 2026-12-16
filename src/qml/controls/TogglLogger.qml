@@ -35,7 +35,7 @@ Item {
             x: sw.leftPadding
             y: sw.topPadding + (sw.availableHeight - height) / 2
             radius: height / 2
-            color: sw.checked ? "#e5383b" : "#3a3a40"
+            color: sw.checked ? Theme.accent : "#3f3f46"
             opacity: sw.enabled ? 1 : 0.4
 
             Rectangle {
@@ -90,17 +90,21 @@ Item {
         topPadding: 8
         bottomPadding: 8
         background: Rectangle {
-            radius: 10
-            color: pb.primary ? (pb.hovered ? "#ffffff" : "#ececec") : (pb.hovered ? "#34343a" : "#2a2a30")
+            radius: Theme.radiusButton
+            color: pb.primary ? (pb.hovered ? "#ffffff" : "#e8e8ea") : (pb.hovered ? Theme.raised : "transparent")
+            border.width: pb.primary ? 0 : 1
+            border.color: pb.hovered ? "#2effffff" : Theme.borderStrong
             opacity: pb.enabled ? 1 : 0.4
+            Behavior on color { ColorAnimation { duration: Theme.fast } }
         }
         contentItem: Row {
             spacing: 7
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: pb.text
-                color: pb.primary ? "#111111" : "#dddddd"
-                font.bold: true
+                color: pb.primary ? Theme.textOnLight : Theme.text
+                font.family: Theme.font
+                font.weight: Font.DemiBold
             }
             PadBadge { pad: pb.pad }
         }
@@ -706,9 +710,9 @@ Item {
         anchors.centerIn: parent
         modal: true
         closePolicy: Popup.NoAutoClose
-        padding: 18
-        topPadding: 18
-        bottomPadding: 16
+        padding: Theme.s5
+        topPadding: Theme.s5
+        bottomPadding: Theme.s5
         /* Title drawn inside, next to the poster */
         header: null
         footer: null
@@ -718,10 +722,28 @@ Item {
         rightInset: 0
         bottomInset: 0
         background: Rectangle {
-            color: "#1b1b1f"
-            radius: 14
+            color: Theme.raised
+            radius: Theme.radiusDialog
             border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.08)
+            border.color: Theme.borderStrong
+
+            /* soft shadow */
+            Rectangle {
+                z: -1
+                anchors.fill: parent
+                anchors.margins: -10
+                radius: parent.radius + 10
+                color: "#55000000"
+                opacity: 0.6
+            }
+        }
+        Overlay.modal: Rectangle {
+            color: "#99000000"
+            Behavior on opacity { NumberAnimation { duration: Theme.normal } }
+        }
+        enter: Transition {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal; easing.type: Theme.easing }
+            NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.normal; easing.type: Theme.easing }
         }
         title: prompt.fromWaiting ?
                    qsTr("Finished %1 (%2)").arg(prompt.episode)
@@ -790,15 +812,14 @@ Item {
         RowLayout {
             spacing: 16
 
-            Image {
+            RoundedImage {
                 id: promptPoster
                 Layout.alignment: Qt.AlignTop
                 Layout.preferredWidth: 84
                 Layout.preferredHeight: 126
+                radius: 8
                 visible: status === Image.Ready
                 source: prompt.opened ? prompt.posterFor(prompt.path) : ""
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
             }
 
             ColumnLayout {
@@ -807,18 +828,21 @@ Item {
                 Label {
                     text: prompt.fromWaiting ?
                               qsTr("FINISHED · %1").arg(new Date(prompt.endMs).toLocaleString(Qt.locale(), "d MMM HH:mm")) :
-                              qsTr("FINISHED")
-                    color: "#9a9a9f"
+                              qsTr("EPISODE FINISHED")
+                    color: Theme.success
+                    font.family: Theme.font
                     font.pixelSize: 11
+                    font.weight: Font.DemiBold
                     font.letterSpacing: 1
                 }
                 Label {
                     Layout.maximumWidth: 560
                     Layout.bottomMargin: 4
                     text: prompt.episode
-                    color: "white"
-                    font.bold: true
-                    font.pixelSize: 17
+                    color: Theme.text
+                    font.family: Theme.font
+                    font.weight: Font.DemiBold
+                    font.pixelSize: 18
                     elide: Text.ElideRight
                 }
 
@@ -831,7 +855,7 @@ Item {
                         id: togglCheck
                         pad: "x"
                         enabled: !prompt.sending
-                        text: qsTr("Toggl: log %1").arg(Utils.toTimeString(
+                        text: qsTr("Toggl · log %1 watched").arg(Utils.toTimeString(
                             prompt.editing ? minutesBox.value * 60 : prompt.seconds))
                     }
                     SpinBox {
@@ -867,7 +891,14 @@ Item {
                         Layout.maximumWidth: 520
                         enabled: !prompt.sending && prompt.mal !== null && prompt.mal.plan !== null &&
                                  prompt.mal.plan.change
-                        text: qsTr("MyAnimeList: %1").arg(prompt.malText())
+                        text: qsTr("MyAnimeList · %1").arg(prompt.malText())
+                    }
+                    /* Already logged: say it's a rewatch instead of just greying out */
+                    Chip {
+                        visible: prompt.mal !== null && prompt.mal.entry !== null && prompt.mal.plan !== null &&
+                                 !prompt.mal.plan.change
+                        text: qsTr("Rewatch")
+                        tooltip: qsTr("This episode is already counted on MyAnimeList")
                     }
                     LinkButton {
                         enabled: !prompt.sending && prompt.mal !== null && prompt.mal.show.length > 0
@@ -886,7 +917,7 @@ Item {
                     visible: prompt.togglError.length > 0
                     Layout.maximumWidth: 520
                     wrapMode: Label.WordWrap
-                    color: "#e06c6c"
+                    color: Theme.danger
                     text: qsTr("Toggl: %1").arg(prompt.togglError) + "\n" +
                           qsTr("The entry is kept and will be sent with the next one.")
                 }
@@ -895,7 +926,7 @@ Item {
                     visible: prompt.malError.length > 0
                     Layout.maximumWidth: 520
                     wrapMode: Label.WordWrap
-                    color: "#e06c6c"
+                    color: Theme.danger
                     text: qsTr("MyAnimeList: %1").arg(prompt.malError) + "\n" +
                           qsTr("The update is kept and will be sent with the next one.")
                 }

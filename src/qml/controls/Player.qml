@@ -1969,7 +1969,9 @@ MpvPlayer {
                  YomitanOverlay.hover ||
                  YomitanOverlay.popupHover ||
                  YomitanOverlay.popupOpen ||
-                 root.reviewOpen
+                 root.reviewOpen ||
+                 /* UI refresh: the end-of-episode card covered it */
+                 togglLogger.promptOpen
     }
 
     /* Netflix-style bottom fade behind the controls. It is drawn here,
