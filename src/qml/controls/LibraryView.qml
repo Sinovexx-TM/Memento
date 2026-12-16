@@ -15,13 +15,13 @@ Rectangle {
 
     required property var player
 
-    readonly property color textColor: "#f2f2f2"
-    readonly property color dimColor: "#a3a3a3"
-    readonly property color faintColor: "#6e6e6e"
-    readonly property color cardColor: "#1f1f1f"
-    readonly property color cardHover: "#2b2b2b"
-    readonly property color accent: "#e5383b"
-    readonly property color doneColor: "#46d369"
+    readonly property color textColor: Theme.text
+    readonly property color dimColor: Theme.text2
+    readonly property color faintColor: Theme.text3
+    readonly property color cardColor: Theme.surface
+    readonly property color cardHover: Theme.raised
+    readonly property color accent: Theme.accent
+    readonly property color doneColor: Theme.success
 
     readonly property bool hasFile: (root.player.state.path ?? "").length > 0
 
@@ -424,7 +424,7 @@ Rectangle {
         implicitWidth: 34
         implicitHeight: 34
         radius: 8
-        color: hiconArea.containsMouse ? "#3a3a3f" : "#222222"
+        color: hiconArea.containsMouse ? Theme.raised : "transparent"
         Image {
             visible: hicon.icon.length > 0
             anchors.centerIn: parent
@@ -573,13 +573,13 @@ Rectangle {
 
         /* Actions as icons */
         HeaderIcon {
-            glyph: "\uD83D\uDDC0"
+            icon: "lucide-folder"
             tip: qsTr("Library folder…")
             onClicked: folderDialog.open()
         }
 
         HeaderIcon {
-            glyph: "\u27F3"
+            icon: "lucide-refresh"
             tip: qsTr("Refresh")
             onClicked: {
                 root.posterTried = ({});
@@ -588,7 +588,7 @@ Rectangle {
         }
 
         HeaderIcon {
-            icon: "settings"
+            icon: "lucide-settings"
             tip: qsTr("Settings")
             onClicked: root.player.openOptions()
         }
@@ -750,7 +750,7 @@ Rectangle {
                             color: "#66ffffff"
                             value: card.modelData.next && card.modelData.next.progress > 0 ?
                                        card.modelData.next.progress : 0
-                            fill: card.modelData.next && card.modelData.next.rewatch ? "#46d369" : "#e5383b"
+                            fill: Theme.accent
                         }
 
                         /* Play / resume straight away */
@@ -810,8 +810,7 @@ Rectangle {
 
                             Text {
                                 width: parent.width
-                                text: root.nextText(card.modelData) + "  ·  " +
-                                      qsTr("%1 of %2 watched").arg(card.modelData.watched).arg(card.modelData.total)
+                                text: root.nextText(card.modelData)
                                 color: root.dimColor
                                 font.pixelSize: 13
                                 elide: Text.ElideRight
