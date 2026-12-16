@@ -41,6 +41,7 @@ set_source_files_properties(
     qml/util/MementoPalette.qml
     qml/util/PopupPalette.qml
     qml/util/Utils.qml
+    qml/util/Theme.qml
     PROPERTIES
         QT_QML_SINGLETON_TYPE TRUE
 )
@@ -74,6 +75,9 @@ qt_add_qml_module(
         qml/controls/LinkButton.qml
         qml/controls/SettingsSwitch.qml
         qml/controls/SettingsButton.qml
+        qml/controls/Chip.qml
+        qml/controls/IconButton.qml
+        qml/controls/Skeleton.qml
         qml/controls/SideBarList.qml
         qml/controls/StrokeLabel.qml
         qml/controls/SubtitleList.qml
@@ -140,6 +144,7 @@ qt_add_qml_module(
         qml/util/MementoPalette.qml
         qml/util/PopupPalette.qml
         qml/util/Utils.qml
+        qml/util/Theme.qml
         qml/windows/AboutWindow.qml
 )
 target_compile_features(memento PRIVATE cxx_std_20)

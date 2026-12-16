@@ -24,7 +24,7 @@ Rectangle {
         .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }))
 
     visible: false
-    color: "#141414"
+    color: Theme.bg
 
     function open() {
         root.list = MalClient.cachedList();

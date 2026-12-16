@@ -56,7 +56,7 @@ Rectangle {
 
     /* The reader, for the controller */
     property alias reader: reader
-    color: "#141414"
+    color: Theme.bg
 
     function open() {
         root.refresh();

@@ -14,10 +14,12 @@ Rectangle {
 
     signal homeRequested()
 
-    implicitWidth: tabRow.implicitWidth + 6
-    implicitHeight: tabRow.implicitHeight + 6
-    radius: 10
-    color: "#222222"
+    implicitWidth: tabRow.implicitWidth + 8
+    implicitHeight: tabRow.implicitHeight + 8
+    radius: height / 2
+    color: Theme.surface
+    border.width: 1
+    border.color: Theme.border
 
     Row {
         id: tabRow
@@ -36,18 +38,21 @@ Rectangle {
                 required property var modelData
                 readonly property bool active: tab.modelData.page === root.page
                 visible: !tab.modelData.mal || MalClient.loggedIn
-                implicitWidth: tabLabel.implicitWidth + 26
+                implicitWidth: tabLabel.implicitWidth + 28
                 implicitHeight: 30
-                radius: 8
-                color: tab.active ? "#3a3a3f" : (tabArea.containsMouse ? "#2e2e33" : "transparent")
+                radius: height / 2
+                color: tab.active ? Theme.raisedHover : (tabArea.containsMouse ? Theme.raised : "transparent")
+
+                Behavior on color { ColorAnimation { duration: Theme.fast } }
 
                 Text {
                     id: tabLabel
                     anchors.centerIn: parent
                     text: tab.modelData.text
-                    color: tab.active ? "#ffffff" : "#aaaaaa"
+                    color: tab.active ? Theme.text : Theme.text2
+                    font.family: Theme.font
                     font.pixelSize: 13
-                    font.bold: tab.active
+                    font.weight: tab.active ? Font.DemiBold : Font.Normal
                 }
 
                 MouseArea {

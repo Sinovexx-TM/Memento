@@ -1,7 +1,10 @@
 import QtQuick
+import Ripose.Memento
 
-/* The button used on the Library, Manga and list pages.
- * active = white (selected tab, +1), accent = red (starts something big). */
+/* The button used on the Library, Manga and list pages (UI refresh):
+ * active = primary white with dark text (selected, +1, main action),
+ * accent = primary red (starts something big), otherwise secondary:
+ * see-through with a thin border that fills in on hover. */
 Rectangle {
     id: button
 
@@ -13,13 +16,17 @@ Rectangle {
     property bool playIcon: false
     signal clicked()
 
-    implicitWidth: label.implicitWidth + 24 + (playIcon ? playCanvas.width + 9 : 0)
-    implicitHeight: 32
-    radius: 4
-    color: accent ? (area.containsMouse ? "#ff5052" : "#e5383b") :
-           active ? (area.containsMouse ? "#ffffff" : "#e6e6e6") :
-           (area.containsMouse ? "#4d4d4d" : "#2e2e2e")
+    implicitWidth: label.implicitWidth + 28 + (playIcon ? playCanvas.width + 9 : 0)
+    implicitHeight: 34
+    radius: Theme.radiusButton
+    color: accent ? (area.pressed ? Theme.accentPressed : area.containsMouse ? Theme.accentHover : Theme.accent) :
+           active ? (area.containsMouse ? "#ffffff" : "#e8e8ea") :
+           (area.pressed ? Theme.raisedHover : area.containsMouse ? Theme.raised : "transparent")
+    border.width: accent || active ? 0 : 1
+    border.color: area.containsMouse ? "#2effffff" : Theme.borderStrong
     opacity: enabled ? 1 : 0.4
+
+    Behavior on color { ColorAnimation { duration: Theme.fast } }
 
     Canvas {
         id: playCanvas
@@ -53,9 +60,10 @@ Rectangle {
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: button.playIcon ? (playCanvas.width + 9) / 2 : 0
         text: button.text
-        color: button.active && !button.accent ? "#141414" : "#f2f2f2"
+        color: button.active && !button.accent ? Theme.textOnLight : Theme.text
+        font.family: Theme.font
         font.pixelSize: button.fontSize
-        font.bold: button.active
+        font.weight: button.active || button.accent ? Font.DemiBold : Font.Normal
     }
 
     MouseArea {

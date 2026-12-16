@@ -46,7 +46,7 @@ Rectangle {
     property var posterTried: ({})
 
     visible: false
-    color: "#141414"
+    color: Theme.bg
 
     function open() {
         root.currentKey = "";

@@ -29,6 +29,8 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QFont>
+#include <QFontDatabase>
 #include <QQmlAbstractUrlInterceptor>
 #include <QLocale>
 #include <QQmlApplicationEngine>
@@ -585,6 +587,18 @@ int main(int argc, char *argv[])
     }
 
     std::setlocale(LC_NUMERIC, "C");
+
+    /* Fork: the UI fonts (Theme.qml). Inter for Latin text; any character
+     * Inter doesn't have (kana, kanji) comes from Noto Sans JP instead of
+     * whatever Windows picks. */
+    QFontDatabase::addApplicationFont(":/fonts/Inter.ttf");
+    QFontDatabase::addApplicationFont(":/fonts/NotoSansJP.ttf");
+    QFont::insertSubstitution("Inter", "Noto Sans JP");
+    {
+        QFont uiFont = QGuiApplication::font();
+        uiFont.setFamilies({"Inter", "Noto Sans JP"});
+        QGuiApplication::setFont(uiFont);
+    }
 
 #if defined(Q_OS_WIN)
     app.setWindowIcon(QIcon(":/memento.ico"));

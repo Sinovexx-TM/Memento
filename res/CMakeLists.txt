@@ -26,6 +26,21 @@ set(
     images/kanji.svg
     images/keyboard.svg
     images/list.svg
+    images/lucide-book-open.svg
+    images/lucide-check.svg
+    images/lucide-chevron-down.svg
+    images/lucide-external.svg
+    images/lucide-folder.svg
+    images/lucide-list.svg
+    images/lucide-more.svg
+    images/lucide-play.svg
+    images/lucide-refresh.svg
+    images/lucide-search.svg
+    images/lucide-settings.svg
+    images/lucide-star.svg
+    images/lucide-x.svg
+    fonts/Inter.ttf
+    fonts/NotoSansJP.ttf
     images/menu.svg
     images/note-stack.svg
     images/pause.svg
