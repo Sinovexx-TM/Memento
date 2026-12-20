@@ -27,8 +27,12 @@
         writing-mode: vertical-rl;
         text-orientation: upright;
     }
+    /* flow-root, not block: same layout, but Yomitan counts a "block" element
+     * as a line break and ends the sentence there, so a manga bubble's card
+     * got only the hovered column. The block itself (position: absolute)
+     * still ends the sentence at the bubble's edge. */
     .ov-line {
-        display: block;
+        display: flow-root;
         white-space: pre;
         overflow: visible;
     }
