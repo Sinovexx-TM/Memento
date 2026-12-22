@@ -122,6 +122,21 @@ target_link_libraries(
 )
 
 add_library(
+    jimakuclient
+    jimakuclient.cpp
+    jimakuclient.h
+)
+target_compile_features(jimakuclient PRIVATE cxx_std_20)
+target_include_directories(jimakuclient PRIVATE ${MEMENTO_INCLUDE_DIRS})
+target_compile_options(jimakuclient PRIVATE ${MEMENTO_COMPILER_FLAGS})
+target_link_libraries(
+    jimakuclient
+    PUBLIC Qt6::Core
+    PUBLIC Qt6::Network
+    PRIVATE utils
+)
+
+add_library(
     subfiles
     subfiles.cpp
     subfiles.h

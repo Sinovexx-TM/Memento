@@ -509,6 +509,59 @@ Page {
             }
 
             SettingsBox {
+                id: jimakuBox
+                Layout.preferredWidth: root.preferredWidth
+                Layout.alignment: Qt.AlignHCenter
+                title: qsTr("Jimaku")
+
+                crumb: qsTr("Subtitles › Behaviour")
+                shown: (root.searching || root.tab === 1)
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: root.groupSpacing
+
+                    RowLayout {
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignLeft
+                            wrapMode: Label.WordWrap
+                            text: qsTr("Download a Japanese subtitle when an episode has none")
+                        }
+                        SettingsSwitch {
+                            Layout.alignment: Qt.AlignRight
+                            checked: JimakuClient.enabled
+                            onClicked: JimakuClient.enabled = checked
+                        }
+                    }
+
+                    SettingsBoxSeparator {
+                        Layout.fillWidth: true
+                    }
+
+                    RowLayout {
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignLeft
+                            wrapMode: Label.WordWrap
+                            text: qsTr("API key (jimaku.cc → Account)")
+                        }
+                        TextField {
+                            Layout.alignment: Qt.AlignRight
+                            Layout.preferredWidth: 260
+                            echoMode: TextInput.Password
+                            placeholderText: JimakuClient.hasToken() ? qsTr("saved (type to replace)") : qsTr("paste your key")
+                            onEditingFinished: {
+                                if (text.length > 0) {
+                                    JimakuClient.setToken(text);
+                                    text = "";
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsBox {
                 id: watchingBox
                 Layout.preferredWidth: root.preferredWidth
                 Layout.alignment: Qt.AlignHCenter

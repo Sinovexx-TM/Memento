@@ -93,6 +93,8 @@ toggl_pending.json
 
 # Personal login files (they live in the config folder, never in the repo)
 mal_client_id.txt
+jimaku_token.txt
+jimaku_files.json
 mal_login.json
 mal_matches.json
 mal_list_cache.json

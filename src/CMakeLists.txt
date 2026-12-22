@@ -93,6 +93,8 @@ qt_add_qml_module(
         qml/options/ControllerPage.qml
         qml/controls/SubMatcher.qml
         qml/util/SubMatch.js
+        qml/controls/JimakuBrowser.qml
+        qml/util/Jimaku.js
         qml/util/Library.js
         qml/controls/LibraryView.qml
         qml/controls/WatchTracker.qml
@@ -202,6 +204,7 @@ target_link_libraries(
     PRIVATE settings
     PRIVATE subtitle
     PRIVATE togglclient
+    PRIVATE jimakuclient
     PRIVATE gamepad
     PRIVATE yomitanoverlay
     PRIVATE subfiles

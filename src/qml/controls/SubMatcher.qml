@@ -4,11 +4,13 @@ import QtQuick.Layouts
 import Ripose.Memento
 
 import "../util/SubMatch.js" as SubMatch
+import "../util/Library.js" as Library
 
 /* Subtitle matching by episode number (logic in util/SubMatch.js).
  * - On opening a video with no Japanese subtitle file loaded, loads the
  *   matching subtitle from the folder or its "subs" subfolder (Japanese
  *   first). If it is unclear which one, asks.
+ * - Still no Japanese one: fetches it from Jimaku (JimakuBrowser.qml).
  * - openFolderMatch(): rename the folder's subtitles to their videos'
  *   names, after showing a preview. */
 Item {
@@ -51,9 +53,73 @@ Item {
         root.player.controller.loadSubtitle(sub.path);
     }
 
+    /* true when the video file itself has a Japanese subtitle track */
+    function japaneseSubEmbedded() {
+        const tracks = root.player.state.subtitleTracks;
+        for (let i = 0; i < tracks.length; ++i) {
+            if (!tracks[i].external && /^(?:ja|jpn?)(?:-|$)/i.test(tracks[i].language ?? "")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* The show's AniList entry from the library, or null: the file's folder
+     * or a parent (season folders), or its loose-file group */
+    function mediaFor(path) {
+        const media = WatchHistory.media();
+        const p = String(path || "").replace(/\\/g, "/");
+        const loose = Library.looseShowName(p.substring(p.lastIndexOf("/") + 1));
+        let dir = p.substring(0, p.lastIndexOf("/"));
+        for (let i = 0; i < 4 && dir.length > 0; ++i) {
+            for (const k of [Library.key(dir + "/:loose:/" + loose), Library.key(dir)]) {
+                if (media[k] && media[k].id) {
+                    return media[k];
+                }
+            }
+            dir = dir.substring(0, dir.lastIndexOf("/"));
+        }
+        return null;
+    }
+
+    function fetchFromJimaku(folder) {
+        if (!JimakuClient.enabled || !JimakuClient.hasToken() || root.japaneseSubEmbedded()) {
+            return;
+        }
+        const path = root.player.state.path;
+        jimaku.autoFetch(path, files.fileNameOf(path), folder, root.mediaFor(path));
+    }
+
+    function openJimaku() {
+        const folder = root.currentFolder();
+        if (folder.length === 0) {
+            root.player.controller.showText(qsTr("Open a local video first"));
+            return;
+        }
+        const path = root.player.state.path;
+        jimaku.openBrowser(path, files.fileNameOf(path), folder, root.mediaFor(path));
+    }
+
+    /* The Jimaku file picked for this video, if it isn't loaded yet */
+    function loadPickedJimaku() {
+        const used = JimakuClient.usedFor(root.player.state.path);
+        if (!used.path) {
+            return false;
+        }
+        const norm = p => String(p || "").replace(/\\/g, "/").toLowerCase();
+        const tracks = root.player.state.subtitleTracks;
+        for (let i = 0; i < tracks.length; ++i) {
+            if (tracks[i].external && norm(tracks[i].externalFilename) === norm(used.path)) {
+                return true;
+            }
+        }
+        root.player.controller.loadSubtitle(used.path);
+        return true;
+    }
+
     function autoLoad() {
         const folder = root.currentFolder();
-        if (folder.length === 0 || root.japaneseSubLoaded()) {
+        if (folder.length === 0 || root.loadPickedJimaku() || root.japaneseSubLoaded()) {
             return;
         }
         const video = files.fileNameOf(root.player.state.path);
@@ -64,11 +130,16 @@ Item {
             /* Japanese first; it becomes the primary subtitle */
             root.loadSub(picks.subs[0]);
             root.player.controller.showText(qsTr("Loaded subtitle: %1").arg(picks.subs[0].name));
+            if (picks.subs[0].lang !== "ja") {
+                root.fetchFromJimaku(folder);
+            }
             return;
         }
         if (picks.unclear.length > 0) {
             pickDialog.openFor(video, picks.unclear);
+            return;
         }
+        root.fetchFromJimaku(folder);
     }
 
     function openFolderMatch() {
@@ -95,6 +166,11 @@ Item {
                 autoLoadTimer.restart();
             }
         }
+    }
+
+    JimakuBrowser {
+        id: jimaku
+        player: root.player
     }
 
     /* Several possible subtitles for this episode: the user picks */

@@ -160,6 +160,11 @@ page.
 
 ### Subtitles
 
+- **Jimaku**: an episode with no Japanese subtitle gets one from
+  [jimaku.cc](https://jimaku.cc), found by the show's AniList match and saved
+  next to the video. Subtitle > Jimaku Subtitles lists every file, best match
+  first, to swap in another one; shows can also be searched by title. Needs a
+  free account's API key (Settings > Subtitles > Behaviour).
 - **Automatic subtitle matching**: opening a video with no Japanese subtitle
   finds the matching subtitle file in the folder (or a `subs` subfolder) by
   episode number and loads it; asks when unsure.

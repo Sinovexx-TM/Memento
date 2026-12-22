@@ -239,6 +239,11 @@ MenuBar {
             onTriggered: root.player.subMatcher.openFolderMatch()
         }
 
+        Action {
+            text: qsTr("&Jimaku Subtitles...")
+            onTriggered: root.player.subMatcher.openJimaku()
+        }
+
         MenuSeparator { }
 
         Action {

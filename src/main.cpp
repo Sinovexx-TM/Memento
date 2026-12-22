@@ -68,6 +68,7 @@
 #include "quick/keytracker.h"
 #include "quick/paths.h"
 #include "quick/togglclient.h"
+#include "quick/jimakuclient.h"
 #include "quick/gamepad.h"
 #include "quick/yomitanoverlay.h"
 #include "quick/subfiles.h"
@@ -279,6 +280,9 @@ static void registerQmlTypes(Context &context)
     );
     qmlRegisterSingletonInstance<TogglClient>(
         MEMENTO_URI, 1, 0, "TogglClient", new TogglClient(&context)
+    );
+    qmlRegisterSingletonInstance<JimakuClient>(
+        MEMENTO_URI, 1, 0, "JimakuClient", new JimakuClient(&context)
     );
     qmlRegisterSingletonInstance<Gamepad>(
         MEMENTO_URI, 1, 0, "Gamepad", new Gamepad(&context)
