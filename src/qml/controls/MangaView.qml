@@ -61,6 +61,25 @@ Rectangle {
     property alias reader: reader
     /* The light novel reader (a window of the Yomitan overlay) is open */
     readonly property bool bookOpen: bookReader.visible
+
+    function bookKey(key) {
+        bookReader.send(key);
+    }
+
+    /* From the book reader: its reading session (saved and logged like a
+     * manga session) or a card with a picture of its page */
+    function bookMessage(info) {
+        if (info.book === "progress") {
+            MangaLibrary.saveOpenSession(info.session);
+        } else if (info.book === "finished") {
+            if (MangaLibrary.finishSession(info.session)) {
+                root.player.mangaToggl.ask(info.session);
+            }
+        } else if (info.book === "card") {
+            AnkiClient.setMangaPage(info.image, [info.tag]);
+            root.player.fillNoteNow(info.time, "", () => AnkiClient.setMangaPage("", []));
+        }
+    }
     color: Theme.bg
 
     function open() {
@@ -1410,11 +1429,21 @@ Rectangle {
                 [Qt.Key_Down]: "next", [Qt.Key_PageDown]: "next", [Qt.Key_Space]: "next",
                 [Qt.Key_Up]: "prev", [Qt.Key_PageUp]: "prev",
                 [Qt.Key_Escape]: "back", [Qt.Key_Backspace]: "back",
+                [Qt.Key_Return]: "select", [Qt.Key_Enter]: "select",
                 [Qt.Key_Plus]: "bigger", [Qt.Key_Equal]: "bigger", [Qt.Key_Minus]: "smaller"
             };
             if (names[event.key]) {
                 send(names[event.key]);
                 event.accepted = true;
+            }
+        }
+
+        Connections {
+            target: root.player.mangaToggl
+            function onVisibleChanged() {
+                if (bookReader.visible && !root.player.mangaToggl.visible) {
+                    bookReader.forceActiveFocus();
+                }
             }
         }
 

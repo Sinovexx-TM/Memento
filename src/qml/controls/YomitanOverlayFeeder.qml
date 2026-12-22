@@ -29,7 +29,7 @@ Item {
                       visibility !== Window.Minimized &&
                       visibility !== Window.Hidden &&
                       Utils.modalDialogs === 0 &&
-                      (!root.blocked || root.mangaView.bookOpen);
+                      (root.mangaView.bookOpen ? !root.player.mangaToggl.visible : !root.blocked);
 
         YomitanOverlay.setWindow(origin.x, origin.y, root.player.width, root.player.height, shown);
         if (root.mangaView.bookOpen) {

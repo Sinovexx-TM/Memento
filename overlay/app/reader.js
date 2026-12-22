@@ -123,6 +123,7 @@ function bookStyles(sources) {
 }
 
 async function openBook(entry) {
+    endSession();
     const token = ++loading;
     const opened = await bridge.open(entry.id);
     if (opened.error) {
@@ -156,7 +157,7 @@ async function openBook(entry) {
     const spine = named(opf, 'spine')[0];
     const mode = named(opf, 'meta').find(m => m.getAttribute('name') === 'primary-writing-mode')?.getAttribute('content') || '';
     book = {
-        key: entry.key, sections, total, toc: await readToc(items, spine, sections),
+        entry, key: entry.key, sections, total, toc: await readToc(items, spine, sections),
         title: named(opf, 'title')[0]?.textContent.trim() || entry.name,
         vertical: mode ? mode.startsWith('vertical') : /writing-mode\s*:\s*(vertical|tb)-rl/.test(css.join(' ')) ||
             spine?.getAttribute('page-progression-direction') === 'rtl'
@@ -164,13 +165,18 @@ async function openBook(entry) {
     bookStyles(css);
     state.last = entry.key;
     $('books').style.display = 'none';
-    $('title').textContent = book.title;
-    for (const id of ['toc', 'dir', 'smaller', 'bigger']) {
+    $('title').textContent = `${seriesOf(entry)}　${volumeOf(entry)}`;
+    $('title').title = book.title;
+    document.body.classList.remove('list');
+    for (const id of ['pause', 'toc', 'dir', 'smaller', 'bigger']) {
         $(id).hidden = false;
     }
     bridge.log(`${sections.length} sections, ${total} chars, ${book.vertical ? 'vertical' : 'horizontal'}`);
     const p = place();
+    p.total = total;
     await showSection(Math.min(p.section, sections.length - 1), p.offset);
+    startSession();
+    showStats();
     showCoverage();
 }
 
@@ -207,6 +213,8 @@ async function showCoverage() {
     known.style.color = result.pct >= 85 ? '#46d369' : result.pct >= 75 ? '#ef9f27' : '#ff6b6b';
     known.textContent = `● ${Math.round(result.pct)}% known`;
     known.hidden = false;
+    place().known = Math.round(result.pct);
+    bridge.save(state);
 }
 
 /* --- Showing a section --- */
@@ -392,7 +400,10 @@ function goTo(p, moved = true) {
     const pos = place();
     pos.section = section;
     pos.offset = anchor;
-    pos.pct = Math.round((book.sections[section].start + anchor) / Math.max(1, book.total) * 100);
+    pos.at = book.sections[section].start + anchor;
+    pos.pct = Math.round(pos.at / Math.max(1, book.total) * 100);
+    pos.date = Date.now();
+    pos.done ||= section === book.sections.length - 1 && p === pages - 1;
     bridge.save(state);
     closeMenu();
     update();
@@ -407,10 +418,11 @@ function turn(direction) {
     const next = pageNo + direction;
     if (next >= 0 && next < pages) {
         goTo(next);
+        pageTurned(direction > 0);
     } else if (direction > 0 && section + 1 < book.sections.length) {
-        showSection(section + 1, 0);
+        showSection(section + 1, 0).then(() => pageTurned(true));
     } else if (direction < 0 && section > 0) {
-        showSection(section - 1, 'end');
+        showSection(section - 1, 'end').then(() => pageTurned(false));
     } else {
         toast(direction > 0 ? 'End of the book' : 'Start of the book');
     }
@@ -423,6 +435,7 @@ function update() {
     $('chapter').textContent = chapter ? chapter.label : '';
     $('left').textContent = `${at.toLocaleString()} / ${book.total.toLocaleString()} moji`;
     $('right').textContent = `${Math.round(pct)}%`;
+    showStats();
     $('fill').style.width = pct + '%';
     $('dir').textContent = vertical() ? 'Horizontal' : 'Vertical';
 }
@@ -494,14 +507,18 @@ const ACTIONS = {
     ignored: [[null, 'Unmark (ignored)'], ['known', '✓ Known']]
 };
 
-function popupRect() {
+function popupFrames() {
     const frames = [...document.querySelectorAll('iframe.yomitan-popup')];
     for (const host of document.querySelectorAll('*')) {
         if (host.shadowRoot) {
             frames.push(...host.shadowRoot.querySelectorAll('iframe.yomitan-popup'));
         }
     }
-    return frames.filter(f => getComputedStyle(f).visibility !== 'hidden')
+    return frames;
+}
+
+function popupRect() {
+    return popupFrames().filter(f => getComputedStyle(f).visibility !== 'hidden')
         .map(f => f.getBoundingClientRect()).find(r => r.width > 0 && r.height > 0) || null;
 }
 
@@ -575,12 +592,14 @@ const AWAY_MARGIN = 30;
 let mouse = null;           /* where the cursor is, also over the popup */
 let glyph = null;           /* the last character the mouse was on */
 let awaySince = 0;
+let lookups = [];           /* last characters under the mouse, newest first */
 
 window.addEventListener('mousemove', e => { mouse = { x: e.clientX, y: e.clientY }; }, true);
 
 const near = (rect, margin) => mouse.x >= rect.left - margin && mouse.x <= rect.right + margin &&
     mouse.y >= rect.top - margin && mouse.y <= rect.bottom + margin;
 
+let hovered = null;
 function glyphUnderMouse() {
     const at = document.caretPositionFromPoint(mouse.x, mouse.y);
     const node = at?.offsetNode;
@@ -593,6 +612,7 @@ function glyphUnderMouse() {
             range.setEnd(node, i + 1);
             const rect = range.getBoundingClientRect();
             if (near(rect, 2)) {
+                hovered = { node, offset: i };
                 return rect;
             }
         }
@@ -606,6 +626,9 @@ setInterval(() => {
     const overPopup = mouse && popup && near(popup, 0);
     const on = mouse && !overPopup ? glyphUnderMouse() : null;
     glyph = on || glyph;
+    if (on && (lookups[0]?.node !== hovered.node || lookups[0]?.offset !== hovered.offset)) {
+        lookups = [hovered, ...lookups.slice(0, 11)];
+    }
     if ((!popup && !menu) || overPopup || on) {
         awaySince = 0;
         return;
@@ -652,46 +675,351 @@ for (const type of ['pointerover', 'pointermove', 'mouseover', 'mousemove']) {
     }, true);
 }
 
+/* "[理不尽な孫の手] 無職転生" → 無職転生; "… 03" → Vol. 3 (as for manga) */
+const seriesOf = entry => {
+    const top = entry.folder.split(/[\\/]/)[0];
+    return top.replace(/\[[^\]]*\]|\([^)]*\)|【[^】]*】/g, ' ').replace(/\s+/g, ' ').trim() || top || entry.name;
+};
+function volumeOf(entry) {
+    const m = entry.name.match(/第\s*0*(\d+)\s*巻/) || entry.name.match(/(?:^|[\s_~～]|vol\.?)0*(\d{1,3})\s*$/i);
+    const rest = entry.name.replace(seriesOf(entry), '').replace(/～[^～]*～/, m => /[編篇]/.test(m) ? m : '')
+        .replace(/\s*0*\d{1,3}\s*$/, '').replace(/[～\s]+/g, ' ').trim();
+    return [rest, m ? 'Vol. ' + m[1] : ''].filter(Boolean).join(' ') || entry.name;
+}
+
+let padBook = -1;
+
 async function showBooks() {
+    endSession();
     loading++;
     closePopup();
     closeMenu();
     $('chapters').style.display = 'none';
     const list = await bridge.books();
     const root = $('books');
-    const head = document.createElement('h2');
-    head.textContent = 'Light novels';
-    const note = document.createElement('p');
-    note.className = 'note';
-    note.textContent = list.length ? `${list.length} EPUBs in your manga folder` : 'No EPUB files in your manga folder yet';
-    root.replaceChildren(head, note);
-    let folder = null;
+    const covers = [];
+    const cover = entry => {
+        const div = document.createElement('div');
+        div.className = 'cover';
+        const saved = state.books[entry.key];
+        if (saved?.pct) {
+            const bar = document.createElement('i');
+            bar.style.width = saved.pct + '%';
+            div.classList.add('started');
+            div.append(bar);
+        }
+        covers.push([entry, div]);
+        return div;
+    };
+    const el = (tag, text, className = '') => Object.assign(document.createElement(tag), { textContent: text, className });
+    const go = entry => openBook(entry).catch(e => { bridge.log(e.stack || e); toast('Could not open this book: ' + e.message); });
+    root.replaceChildren();
+    if (list.length === 0) {
+        root.append(el('p', 'No EPUB files in your manga folder yet', 'note'));
+    }
+    const current = list.filter(e => state.books[e.key]?.date && !state.books[e.key].done && state.books[e.key].pct > 0)
+        .sort((x, y) => state.books[y.key].date - state.books[x.key].date)[0];
+    if (current) {
+        const saved = state.books[current.key];
+        const card = el('div', '');
+        card.id = 'continue';
+        const info = el('div', '', 'info');
+        const speed = rate(saved.rateChars, saved.rateSeconds);
+        info.append(el('b', seriesOf(current)), el('span', volumeOf(current)),
+            el('span', [`${saved.pct}%`, saved.total && `${(saved.at ?? 0).toLocaleString()} / ${saved.total.toLocaleString()} moji`].filter(Boolean).join(' · ')),
+            el('span', [speed && `${speed.toLocaleString()} moji/hr`, speed && saved.total && timeText((saved.total - (saved.at ?? 0)) / speed * 3600) + ' left'].filter(Boolean).join(' · ')),
+            el('div', 'Keep reading', 'go'));
+        card.append(cover(current), info);
+        card.onclick = () => go(current);
+        root.append(el('h2', 'Continue reading'), card);
+    }
+    let folder = null, grid = null;
     for (const entry of list) {
         if (entry.folder !== folder) {
             folder = entry.folder;
-            const dir = document.createElement('div');
-            dir.className = 'dir';
-            dir.textContent = folder;
-            root.append(dir);
+            const sub = folder.split(/[\\/]/).slice(1).join(' · ');
+            const count = list.filter(e => e.folder === folder).length;
+            const head = el('h2', seriesOf(entry) + (sub ? ' · ' + sub : ''));
+            head.append(el('small', count === 1 ? '1 book' : count + ' books'));
+            grid = el('div', '', 'grid');
+            root.append(head, grid);
         }
-        const row = document.createElement('div');
-        row.className = 'row';
-        const name = document.createElement('span');
-        name.textContent = entry.name;
-        const info = document.createElement('small');
         const saved = state.books[entry.key];
-        info.textContent = saved ? `${saved.pct ?? 0}%` : '';
-        row.append(name, info);
-        row.onclick = () => openBook(entry).catch(e => { bridge.log(e.stack || e); toast('Could not open this book: ' + e.message); });
-        root.append(row);
+        const item = el('div', '', 'book');
+        item.title = entry.name;
+        item.append(cover(entry), el('b', volumeOf(entry)),
+            el('span', saved?.done ? 'Finished' : saved?.pct ? `${saved.pct}%${saved.known ? ` · ${saved.known}% known` : ''}` : ''));
+        item.onclick = () => go(entry);
+        grid.append(item);
     }
+    padBook = -1;
     root.style.display = 'block';
-    $('title').textContent = 'Light novels';
+    document.body.classList.add('list');
+    $('title').textContent = '';
     $('chapter').textContent = '';
-    for (const id of ['toc', 'dir', 'smaller', 'bigger', 'known']) {
+    $('stats').textContent = '';
+    for (const id of ['pause', 'toc', 'dir', 'smaller', 'bigger', 'known']) {
         $(id).hidden = true;
     }
     document.body.classList.remove('quiet');
+    for (const [entry, div] of covers) {
+        const data = await bridge.cover(entry.id);
+        if (data) {
+            const url = URL.createObjectURL(new Blob([data], { type: 'image/jpeg' }));
+            const img = new Image();
+            img.onload = () => { div.style.backgroundImage = `url(${url})`; };
+            img.src = url;
+        }
+    }
+}
+
+/* Controller / arrow keys in the book list */
+function moveBook(by) {
+    const items = [...document.querySelectorAll('.book')];
+    if (items.length === 0) {
+        return;
+    }
+    items[padBook]?.classList.remove('pad');
+    padBook = Math.max(0, Math.min(items.length - 1, padBook < 0 ? 0 : padBook + by));
+    items[padBook].classList.add('pad');
+    items[padBook].scrollIntoView({ block: 'nearest' });
+}
+
+const columns = () => getComputedStyle(document.querySelector('.grid') || document.body).gridTemplateColumns.split(' ').length;
+
+/* --- Reading time (the manga reader's rules) --- */
+
+const IDLE_MS = 5 * 60 * 1000, NEW_SESSION_MS = 30 * 60 * 1000;
+const MAX_RATE = 30000;     /* pages flicked past faster than this don't count */
+let session = null;         /* {start, end, seconds, chars, pages, read: [[from, to]]} */
+let paused = false;
+let pauseMark = 0;
+let dwell = 0, lastActivity = 0, lastTick = 0;
+let shown = true;           /* false while Memento is in the background */
+
+const rate = (chars, seconds) => seconds >= 300 && chars > 0 ? Math.round(chars / seconds * 3600) : 0;
+
+function timeText(seconds) {
+    const m = Math.max(0, Math.round(seconds / 60));
+    return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+/* This page as characters of the whole book */
+function pageSpan() {
+    const start = book.sections[section].start;
+    return [start + (pageNo === 0 ? 0 : charsBefore(pageNo)),
+        start + (pageNo + 1 >= pages ? book.sections[section].count : charsBefore(pageNo + 1))];
+}
+
+/* The parts of a span not in the list yet */
+function fresh(list, [from, to]) {
+    const out = [];
+    for (const [a, b] of [...list].sort((x, y) => x[0] - y[0])) {
+        if (b <= from) {
+            continue;
+        }
+        if (a >= to) {
+            break;
+        }
+        if (a > from) {
+            out.push([from, a]);
+        }
+        from = Math.max(from, b);
+    }
+    if (from < to) {
+        out.push([from, to]);
+    }
+    return out;
+}
+
+function sessionInfo() {
+    return {
+        start: session.start, end: session.end, seconds: Math.round(session.seconds), chars: session.chars,
+        pages: session.pages, series: seriesOf(book.entry), volume: volumeOf(book.entry), path: book.key
+    };
+}
+
+function startSession() {
+    const now = Date.now();
+    session = { start: now, end: now, seconds: 0, chars: 0, pages: 0, read: [] };
+    paused = false;
+    dwell = 0;
+    lastActivity = lastTick = now;
+}
+
+function endSession() {
+    if (!session || !book) {
+        return;
+    }
+    const info = sessionInfo();
+    session = null;
+    /* Memento keeps sessions of a minute or more */
+    if (info.seconds >= 60) {
+        const p = place();
+        p.rateChars = (p.rateChars ?? 0) + info.chars;
+        p.rateSeconds = (p.rateSeconds ?? 0) + info.seconds;
+        bridge.save(state);
+    }
+    bridge.session('finished', info);
+}
+
+function activity() {
+    if (!session) {
+        return;
+    }
+    if (Date.now() - lastActivity > NEW_SESSION_MS) {
+        endSession();
+        startSession();
+    }
+    lastActivity = Date.now();
+}
+
+/* The page counts once it has been on screen long enough for its text */
+function countPage() {
+    const span = pageSpan();
+    const parts = fresh(session.read, span);
+    const chars = parts.reduce((sum, [a, b]) => sum + b - a, 0);
+    if (chars === 0 || dwell < chars / MAX_RATE * 3600000) {
+        return;
+    }
+    session.read.push(...parts);
+    session.chars += chars;
+    session.pages += 1;
+    place().furthest = Math.max(place().furthest ?? 0, span[1]);
+    bridge.save(state);
+    bridge.session('progress', sessionInfo());
+}
+
+function setPaused(on, note) {
+    paused = on;
+    if (on) {
+        pauseMark = pageSpan()[1];
+        bridge.session('progress', sessionInfo());
+    } else {
+        activity();
+        lastTick = Date.now();
+    }
+    if (note) {
+        toast(note);
+    }
+    showStats();
+}
+
+/* Turning on to a page past everything read starts a paused timer again */
+function pageTurned(forward) {
+    if (!session) {
+        return;
+    }
+    activity();
+    dwell = 0;
+    if (paused && forward && pageSpan()[0] >= Math.max(place().furthest ?? 0, pauseMark)) {
+        setPaused(false, 'Timer resumed');
+    }
+}
+
+function showStats() {
+    if (!session || !book) {
+        return;
+    }
+    const speed = rate(session.chars, session.seconds);
+    $('stats').textContent = [paused && 'Paused', timeText(session.seconds), `${session.chars.toLocaleString()} moji`,
+        speed && `${speed.toLocaleString()} moji/hr`].filter(Boolean).join(' · ');
+    $('pause').textContent = paused ? 'Resume timer' : 'Pause timer';
+    const p = place();
+    const usual = rate((p.rateChars ?? 0) + session.chars, (p.rateSeconds ?? 0) + session.seconds);
+    const at = book.sections[section].start + anchor;
+    $('right').textContent = `${Math.round(at / Math.max(1, book.total) * 100)}%` +
+        (usual ? ` · ${timeText((book.total - at) / usual * 3600)} left` : '');
+}
+
+setInterval(() => {
+    const now = Date.now();
+    const elapsed = now - lastTick;
+    lastTick = now;
+    if (!session || !book || paused || !shown) {
+        return;
+    }
+    if (now - lastActivity <= IDLE_MS) {
+        session.seconds += elapsed / 1000;
+        session.end = now;
+        dwell += elapsed;
+        countPage();
+        if (Math.floor(session.seconds) % 30 === 0) {
+            bridge.session('progress', sessionInfo());
+        }
+    }
+    showStats();
+}, 1000);
+
+$('pause').onclick = () => session && setPaused(!paused);
+$('manga').onclick = () => bridge.close();
+
+/* --- Card picture --- */
+
+/* The page without popup and underlines, the mined sentence tinted and the
+ * word marked. Returns where to photograph. */
+async function prepareCard(fields) {
+    const plain = fields.map(f => f.replace(/\[sound:[^\]]*\]/g, '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim()).filter(Boolean);
+    let block = null, at = -1, sentence = '', length = 1;
+    /* The mouse crosses other words on its way to the popup: the newest
+     * character that starts one of the card's short fields is the word */
+    const lookup = lookups.find(l => plain.some(f => f.length <= 12 && f[0] === l.node.data[l.offset])) || lookups[0];
+    if (lookup) {
+        block = blocks.find(b => b.parts.some(p => p.node === lookup.node));
+        const part = block?.parts.find(p => p.node === lookup.node);
+        at = part ? part.start + lookup.offset : -1;
+    }
+    if (block) {
+        sentence = plain.filter(f => block.text.includes(f) && block.text.indexOf(f) <= at && block.text.lastIndexOf(f) + f.length > at)
+            .sort((x, y) => y.length - x.length)[0] || '';
+        /* The word as it stands in the text: the helper's span, else as far
+         * as it matches one of the card's fields */
+        const span = (block.spans || []).find(s => s[0] <= at && at < s[1]);
+        const rest = block.text.slice(at);
+        const common = f => { let k = 0; while (k < f.length && f[k] === rest[k]) { k++; } return k; };
+        length = Math.max(1, ...plain.filter(f => f.length <= 12 && f !== sentence).map(common), span && span[0] === at ? span[1] - at : 0);
+    }
+    const mark = (name, spans) => {
+        const h = new Highlight();
+        for (const [from, to] of spans) for (const { node, start } of block?.parts || []) {
+            const a = Math.max(from, start), b = Math.min(to, start + node.length);
+            if (a < b) {
+                h.add(new StaticRange({ startContainer: node, startOffset: a - start, endContainer: node, endOffset: b - start }));
+            }
+        }
+        CSS.highlights.set(name, h);
+    };
+    CSS.highlights.delete('unknown');
+    CSS.highlights.delete('learning');
+    if (block && at >= 0) {
+        const from = sentence ? block.text.lastIndexOf(sentence, at) : at;
+        /* Side by side, not on top of each other: the word's dark text
+         * colour would spill onto the next character */
+        mark('card-sentence', [[from, at], [at + length, from + (sentence.length || length)]]);
+        mark('card-word', [[at, at + length]]);
+    }
+    closeMenu();
+    for (const frame of popupFrames()) {
+        frame.style.setProperty('opacity', '0', 'important');
+    }
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await new Promise(done => setTimeout(done, 40));
+    const r = page.getBoundingClientRect();
+    const x = Math.max(0, Math.floor(r.left - 24)), y = Math.max(TOP, Math.floor(r.top - 16));
+    return {
+        rect: { x, y, width: Math.min(window.innerWidth - x, Math.ceil(r.width + 48)), height: Math.min(window.innerHeight - BOTTOM - y, Math.ceil(r.height + 32)) },
+        word: block ? block.text.slice(at, at + length) : '', sentence,
+        tag: 'Light-Novels::' + seriesOf(book.entry).replace(/\s+/g, '_')
+    };
+}
+
+function finishCard() {
+    CSS.highlights.delete('card-sentence');
+    CSS.highlights.delete('card-word');
+    for (const frame of popupFrames()) {
+        frame.style.removeProperty('opacity');
+    }
+    requestHighlight();
 }
 
 function back() {
@@ -771,6 +1099,17 @@ window.addEventListener('wheel', e => {
 }, { passive: true });
 
 function key(name) {
+    if ($('books').style.display === 'block' && name !== 'back') {
+        const items = document.querySelectorAll('.book');
+        switch (name) {
+        case 'left': moveBook(-1); break;
+        case 'right': moveBook(1); break;
+        case 'next': moveBook(columns()); break;
+        case 'prev': moveBook(-columns()); break;
+        case 'select': (items[padBook] || $('continue'))?.click(); break;
+        }
+        return;
+    }
     switch (name) {
     case 'left': turn(vertical() ? 1 : -1); break;
     case 'right': turn(vertical() ? -1 : 1); break;
@@ -787,6 +1126,11 @@ bridge.onMessage(msg => {
         key(msg.key);
     } else if (msg.type === 'cursor') {
         mouse = msg.at;
+        /* Reading a definition or moving over the page is not being away */
+        lastActivity = mouse && session && Date.now() - lastActivity < NEW_SESSION_MS ? Date.now() : lastActivity;
+    } else if (msg.type === 'shown') {
+        shown = msg.on;
+        lastTick = Date.now();
     } else if (msg.type === 'corners') {
         document.body.classList.toggle('round', msg.round);
     } else if (msg.type === 'show') {

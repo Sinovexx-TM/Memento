@@ -357,7 +357,9 @@ MpvPlayer {
             }
         }
         function onNoteAdded(info) {
-            if (info.held) {
+            if (info.book) {
+                mangaView.bookMessage(info);
+            } else if (info.held) {
                 root.holdCard(info);
             } else {
                 root.fillYomitanNote(info);
@@ -372,7 +374,7 @@ MpvPlayer {
      * @param info {time, fields} from the overlay; time 0 = newest card.
      */
     function fillYomitanNote(info) {
-        const reading = mangaView.visible && mangaView.reader.visible;
+        const reading = mangaView.visible && (mangaView.reader.visible || mangaView.bookOpen);
         const time = info.time ?? 0;
         if (!reading && MementoSettings.searchCardBuilder)
         {

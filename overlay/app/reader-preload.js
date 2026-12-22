@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('readerBridge', {
     open: id => ipcRenderer.invoke('reader-open', id),
     read: name => ipcRenderer.invoke('reader-read', name),
     state: () => ipcRenderer.invoke('reader-state'),
+    cover: id => ipcRenderer.invoke('reader-cover', id),
+    session: (kind, session) => ipcRenderer.send('reader-session', kind, session),
     save: state => ipcRenderer.send('reader-save', state),
     closePopup: () => ipcRenderer.send('reader-close-popup'),
     close: () => ipcRenderer.send('reader-close'),

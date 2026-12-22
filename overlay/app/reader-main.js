@@ -6,12 +6,29 @@
  */
 'use strict';
 
-const { BrowserWindow, ipcMain, screen } = require('electron');
+const { BrowserWindow, ipcMain, nativeImage, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { Epub } = require('./epub.js');
 
-function createReader({ stateFile, postHelper, writeLog, onClosed }) {
+/* The cover's file name inside the EPUB, or null */
+function coverName(book) {
+    const text = name => (book.read(name) || '').toString('utf8');
+    const attr = (tag, name) => (new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)["']`).exec(tag) || [])[1] || '';
+    const opf = attr(/<(?:\w+:)?rootfile\b[^>]*>/.exec(text('META-INF/container.xml'))?.[0] || '', 'full-path');
+    const source = text(opf);
+    const items = (source.match(/<(?:\w+:)?item\b[^>]*>/g) || []).filter(i => attr(i, 'media-type').startsWith('image/'));
+    const meta = (source.match(/<(?:\w+:)?meta\b[^>]*>/g) || []).find(m => attr(m, 'name') === 'cover');
+    const item = items.find(i => attr(i, 'properties').split(' ').includes('cover-image')) ||
+        items.find(i => meta && attr(i, 'id') === attr(meta, 'content')) ||
+        items.find(i => /cover/i.test(attr(i, 'href'))) || items[0];
+    return item ? path.posix.join(path.posix.dirname(opf), decodeURIComponent(attr(item, 'href'))) : null;
+}
+
+function createReader({ stateFile, postHelper, writeLog, onClosed, toMemento }) {
+    const coverDir = path.join(path.dirname(stateFile), 'book-covers');
+    const cardDir = path.join(path.dirname(stateFile), 'book-cards');
     let win = null;
     let loaded = false;
     let rect = null;
@@ -81,6 +98,40 @@ function createReader({ stateFile, postHelper, writeLog, onClosed }) {
         } catch (e) {
             writeLog('Reader: ' + e.message);
             return { error: e.message };
+        }
+    });
+    /* Small covers, kept on disk */
+    ipcMain.handle('reader-cover', (event, id) => {
+        if (!fromReader(event) || !books[id]) {
+            return null;
+        }
+        try {
+            const { size, mtimeMs } = fs.statSync(books[id]);
+            const file = path.join(coverDir, crypto.createHash('md5').update(`${books[id]}|${size}|${mtimeMs}`).digest('hex') + '.jpg');
+            if (!fs.existsSync(file)) {
+                const book = new Epub(books[id]);
+                let image;
+                try {
+                    const name = coverName(book);
+                    image = nativeImage.createFromBuffer((name && book.read(name)) || Buffer.alloc(0));
+                } finally {
+                    book.close();
+                }
+                if (image.isEmpty()) {
+                    return null;
+                }
+                fs.mkdirSync(coverDir, { recursive: true });
+                fs.writeFileSync(file, image.resize({ height: 420, quality: 'good' }).toJPEG(85));
+            }
+            return fs.readFileSync(file);
+        } catch (e) {
+            writeLog('Reader: no cover: ' + e.message);
+            return null;
+        }
+    });
+    ipcMain.on('reader-session', (event, kind, session) => {
+        if (fromReader(event) && (kind === 'progress' || kind === 'finished')) {
+            toMemento({ book: kind, session });
         }
     });
     ipcMain.handle('reader-read', (event, name) => fromReader(event) && epub ? epub.read(String(name)) : null);
@@ -176,17 +227,46 @@ function createReader({ stateFile, postHelper, writeLog, onClosed }) {
                 win.webContents.send('reader', { type: 'corners', round: rect.w < area.width });
             }
             if (!win.isVisible()) {
+                win.webContents.send('reader', { type: 'shown', on: true });
                 win.showInactive();
                 win.setAlwaysOnTop(true, 'screen-saver');
                 win.moveTop();
             }
         } else if (win.isVisible()) {
+            win.webContents.send('reader', { type: 'shown', on: false });
             win.hide();
         }
     }
 
     return {
         isOpen: () => wanted,
+        /* A card was added from the page: photograph the page (without the
+         * popup, the sentence and word marked) and let Memento attach it */
+        async card(note, time) {
+            const message = { book: 'card', time, image: '', tag: 'Light-Novels' };
+            try {
+                const fields = JSON.stringify(Object.values(note.fields || {}).map(String));
+                const shot = await win.webContents.executeJavaScript(`prepareCard(${fields})`);
+                const image = await win.webContents.capturePage(shot.rect);
+                await win.webContents.executeJavaScript('finishCard()');
+                fs.mkdirSync(cardDir, { recursive: true });
+                /* Memento has copied the earlier ones into Anki */
+                for (const old of fs.readdirSync(cardDir)) {
+                    const file = path.join(cardDir, old);
+                    if (/^page_\d+\.jpg$/.test(old) && Date.now() - fs.statSync(file).mtimeMs > 3600000) {
+                        fs.unlinkSync(file);
+                    }
+                }
+                message.image = path.join(cardDir, `page_${Date.now()}.jpg`);
+                message.tag = shot.tag;
+                fs.writeFileSync(message.image, image.toJPEG(90));
+                writeLog(`Reader: card picture ${image.getSize().width}x${image.getSize().height}, word ${shot.word}, sentence ${shot.sentence}`);
+                toMemento(message);
+            } catch (e) {
+                writeLog('Reader: no card picture: ' + (e.stack || e));
+                win?.webContents.executeJavaScript('finishCard()').catch(() => { });
+            }
+        },
         setWindow(r, show) {
             rect = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) };
             visible = show;

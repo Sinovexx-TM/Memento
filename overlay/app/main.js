@@ -316,7 +316,8 @@ const reader = createReader({
     stateFile: path.join(app.getPath('userData'), 'reader.json'),
     postHelper: (...args) => highlightConfig && !highlightFailed ? postHelper(...args) : Promise.reject(new Error('off')),
     writeLog,
-    onClosed: () => send({ type: 'popup', open: false })
+    onClosed: () => send({ type: 'popup', open: false }),
+    toMemento: message => send({ type: 'noteAdded', ...message })
 });
 
 /* Back on top of Memento: after a hide/show (card builder, app switch)
@@ -619,8 +620,9 @@ function watchAnki() {
             model: note.modelName || '',
             fields: note.fields || {}
         };
-        /* From a book: nothing of the video or manga belongs on the card */
+        /* From a book: the picture is its page, not the video */
         if (reader.isOpen()) {
+            reader.card(note, pending.time);
             return;
         }
         if (pending.held) {

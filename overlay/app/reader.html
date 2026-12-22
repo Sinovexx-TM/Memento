@@ -23,6 +23,7 @@
     button { font: inherit; font-size: 13px; color: var(--text); background: var(--btn); border: 1px solid var(--line); border-radius: 8px; height: 34px; padding: 0 12px; cursor: pointer; white-space: nowrap; flex: none; }
     button:hover { background: var(--btn2); }
     #back { width: 36px; padding: 0; font-size: 17px; background: none; border: 0; }
+    #stats { color: var(--text2); white-space: nowrap; flex: none; font-size: 13px; }
     #known { border-radius: 99px; padding: 3px 11px; font-size: 12px; font-weight: 600; white-space: nowrap; flex: none; background: #1f1f23; color: #f2f2f3; }
     #track { flex: 1; height: 16px; position: relative; cursor: pointer; }
     #track::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 4px; border-radius: 2px; background: #8886; }
@@ -46,17 +47,37 @@
     ::highlight(unknown) { text-decoration: underline solid #e24b4a 2.5px; }
     ::highlight(learning) { text-decoration: underline dashed #ef9f27 2.5px; }
 
+    ::highlight(card-sentence) { background-color: #ef9f2733; color: var(--ink); }
+    ::highlight(card-word) { background-color: #ef9f27; color: #141416; }
+
     .panel { position: absolute; z-index: 8; background: var(--bar); border: 1px solid var(--line); overflow: auto; display: none; }
     #chapters { top: 58px; right: 18px; width: 380px; max-height: calc(100% - 110px); border-radius: 12px; padding: 6px; }
     .row { padding: 9px 12px; border-radius: 8px; cursor: pointer; }
     .row:hover { background: var(--btn2); }
     .row.on { color: #e50914; font-weight: 600; }
-    #books { inset: 54px 0 0 0; border: 0; padding: 26px max(24px, calc(50% - 430px)); }
-    #books h2 { font-size: 20px; margin: 0 0 4px; }
-    #books .note { color: var(--text2); margin: 0 0 16px; }
-    #books .row { display: flex; gap: 14px; align-items: baseline; }
-    #books .row small { color: var(--text2); margin-left: auto; white-space: nowrap; }
-    #books .dir { color: var(--text2); font-size: 12px; margin: 16px 12px 4px; }
+    #books { inset: 54px 0 0 0; border: 0; padding: 24px 40px; }
+    #books h2 { font-size: 19px; margin: 26px 0 12px; }
+    #books h2:first-child { margin-top: 0; }
+    #books h2 small { font-size: 13px; font-weight: 400; color: var(--text2); margin-left: 8px; }
+    #books .note { color: var(--text2); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, 150px); gap: 20px 18px; }
+    .book { cursor: pointer; font-size: 12px; color: var(--text2); }
+    .book b { display: block; color: var(--text); font-size: 14px; margin: 9px 0 2px; }
+    .cover { position: relative; aspect-ratio: 5 / 7; border-radius: 7px; overflow: hidden; background: var(--btn2) center / cover; }
+    .book:hover .cover, .book.pad .cover { outline: 2px solid var(--text2); outline-offset: 2px; }
+    .book.pad .cover { outline-color: #e50914; }
+    .cover i { position: absolute; left: 0; bottom: 0; height: 4px; background: #e50914; }
+    .cover.started::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #0008; z-index: 0; }
+    .cover i { z-index: 1; }
+    #continue { display: flex; gap: 20px; width: 520px; max-width: 100%; background: var(--btn); border: 1px solid var(--line); border-radius: 12px; padding: 14px; cursor: pointer; }
+    #continue .cover { width: 110px; flex: none; }
+    #continue div.info { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 4px; color: var(--text2); }
+    #continue b { font-size: 18px; color: var(--text); }
+    #continue .go { margin-top: auto; align-self: flex-start; background: #e50914; color: #fff; border-radius: 8px; padding: 8px 16px; font-weight: 600; }
+    .switch { display: none; background: var(--btn); border: 1px solid var(--line); border-radius: 99px; padding: 3px; }
+    .switch span { padding: 5px 14px; border-radius: 99px; cursor: pointer; }
+    .switch .on { background: var(--btn2); font-weight: 600; }
+    .list .switch { display: flex; }
     #toast { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); background: #1f1f23; color: #f2f2f3; border-radius: 10px; padding: 10px 16px; z-index: 9; display: none; }
     #menu { position: absolute; z-index: 2147483647; display: none; background: #1b1b1f; color: #f2f2f3; border: 1px solid #3a3a40; border-radius: 10px; padding: 8px; font-size: 13px; }
     #menu b { display: block; padding: 2px 6px 7px; }
@@ -65,9 +86,9 @@
 </head>
 <body class="vert">
 <div class="bar" id="top">
-    <button id="back">←</button><div id="title"></div><div id="chapter"></div><div id="known" hidden></div>
+    <button id="back">←</button><div id="title"></div><div class="switch"><span id="manga">Manga</span><span class="on">Light novels</span></div><div id="chapter"></div><div id="stats"></div><div id="known" hidden></div>
     <div class="space"></div>
-    <button id="toc" hidden>Chapters</button><button id="dir" hidden></button>
+    <button id="pause" hidden></button><button id="toc" hidden>Chapters</button><button id="dir" hidden></button>
     <button id="smaller" hidden>A−</button><button id="bigger" hidden>A+</button><button id="theme"></button>
 </div>
 <div id="page"><div id="flow"></div></div>

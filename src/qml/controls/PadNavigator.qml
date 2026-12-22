@@ -108,6 +108,12 @@ Item {
     /* true = handled (or swallowed); false = the player should act */
     function handle(name) {
         /* Manga reader: left / right turn pages, B goes back */
+        if (root.mangaViews[0].bookOpen && Utils.modalDialogs === 0 && !root.mangaViews[0].player.mangaToggl.visible) {
+            const keys = { left: "left", right: "right", up: "prev", down: "next", a: "select", b: "back" };
+            if (keys[name])
+                root.mangaViews[0].bookKey(keys[name]);
+            return true;
+        }
         const reader = root.mangaViews[0].reader;
         if (reader && reader.visible && Utils.modalDialogs === 0) {
             if (name === "left")
