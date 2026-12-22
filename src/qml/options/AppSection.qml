@@ -29,6 +29,7 @@ Page {
         "applicationAutoUpdateCheck",
         "applicationLanguage",
         "interfaceSystemIcons",
+        "interfaceTheme",
         "ocrEnabled",
         "ocrModel",
         "ocrUseGpu"
@@ -152,12 +153,40 @@ Page {
                 title: qsTr("Theme")
 
                 crumb: qsTr("Language & updates")
-                shown: (Features.isUnix)
                 ColumnLayout {
                     anchors.fill: parent
                     spacing: root.groupSpacing
 
                     RowLayout {
+                        visible: !Features.isUnix
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignLeft
+                            text: qsTr("Theme")
+                        }
+                        ComboBox {
+                            Layout.alignment: Qt.AlignRight
+                            implicitContentWidthPolicy: ComboBox.WidestText
+                            /* Fork: no Light, this fork's pages are always dark */
+                            model: ListModel {
+                                ListElement {
+                                    text: qsTr("System")
+                                    value: MementoSetting.ThemeSystem
+                                }
+                                ListElement {
+                                    text: qsTr("Dark")
+                                    value: MementoSetting.ThemeDark
+                                }
+                            }
+                            textRole: "text"
+                            valueRole: "value"
+                            currentValue: MementoSettings.interfaceTheme
+                            onActivated: MementoSettings.interfaceTheme = currentValue
+                        }
+                    }
+
+                    RowLayout {
+                        visible: Features.isUnix
                         Label {
                             Layout.fillWidth: true
                             Layout.alignment: Qt.AlignLeft
