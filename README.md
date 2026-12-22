@@ -153,6 +153,10 @@ page.
 - **Reading sessions**: active time, pages and characters read are logged to
   `manga_sessions.csv`, and Memento offers to log the session to Toggl when
   you close a volume. Closing the app mid-volume doesn't lose the session.
+- **Light novels** (button on the Manga page): reads the DRM-free EPUB files
+  in your manga folder with Yomitan on the text. Vertical or horizontal
+  pages, word highlighting, the same reading timer, and cards with a picture
+  of the page (tagged `Light-Novels::<series>`). Needs the Yomitan overlay.
 - **Manga list**: your MAL manga list, with separate chapter and volume
   counters.
 
