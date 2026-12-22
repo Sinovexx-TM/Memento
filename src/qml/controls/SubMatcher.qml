@@ -53,11 +53,12 @@ Item {
         root.player.controller.loadSubtitle(sub.path);
     }
 
-    /* true when the video file itself has a Japanese subtitle track */
+    /* true when the video file itself has a Japanese subtitle track, or one
+     * without a language (raws often leave their Japanese track unlabelled) */
     function japaneseSubEmbedded() {
         const tracks = root.player.state.subtitleTracks;
         for (let i = 0; i < tracks.length; ++i) {
-            if (!tracks[i].external && /^(?:ja|jpn?)(?:-|$)/i.test(tracks[i].language ?? "")) {
+            if (!tracks[i].external && /^(?:$|und$|(?:ja|jpn?)(?:-|$))/i.test(tracks[i].language ?? "")) {
                 return true;
             }
         }
