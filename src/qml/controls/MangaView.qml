@@ -59,6 +59,8 @@ Rectangle {
 
     /* The reader, for the controller */
     property alias reader: reader
+    /* The light novel reader (a window of the Yomitan overlay) is open */
+    readonly property bool bookOpen: bookReader.visible
     color: Theme.bg
 
     function open() {
@@ -612,6 +614,12 @@ Rectangle {
 
         Item {
             Layout.fillWidth: true
+        }
+
+        OutlineButton {
+            text: qsTr("Light novels")
+            enabled: YomitanOverlay.active
+            onClicked: bookReader.open()
         }
 
         HeaderIcon {
@@ -1365,6 +1373,69 @@ Rectangle {
             root.forceActiveFocus();
             if (finished) {
                 root.player.mangaToggl.ask(finished);
+            }
+        }
+    }
+
+    /* Light novels: the overlay shows its reader window over Memento. Memento
+     * keeps the keyboard, so this item passes the keys on. */
+    Rectangle {
+        id: bookReader
+
+        property int count: 0
+
+        anchors.fill: parent
+        visible: false
+        color: "#141416"
+        focus: visible
+
+        function send(key) {
+            YomitanOverlay.setText([{ open: true, root: MangaLibrary.root, key: key, n: ++count }], "reader");
+        }
+
+        function open() {
+            visible = true;
+            forceActiveFocus();
+            send("");
+        }
+
+        function close() {
+            visible = false;
+            root.forceActiveFocus();
+        }
+
+        Keys.onPressed: event => {
+            const names = {
+                [Qt.Key_Left]: "left", [Qt.Key_Right]: "right",
+                [Qt.Key_Down]: "next", [Qt.Key_PageDown]: "next", [Qt.Key_Space]: "next",
+                [Qt.Key_Up]: "prev", [Qt.Key_PageUp]: "prev",
+                [Qt.Key_Escape]: "back", [Qt.Key_Backspace]: "back",
+                [Qt.Key_Plus]: "bigger", [Qt.Key_Equal]: "bigger", [Qt.Key_Minus]: "smaller"
+            };
+            if (names[event.key]) {
+                send(names[event.key]);
+                event.accepted = true;
+            }
+        }
+
+        /* Nothing underneath reacts to the mouse */
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onWheel: wheel => wheel.accepted = true
+        }
+
+        Connections {
+            target: YomitanOverlay
+            function onPopupOpenChanged() {
+                if (bookReader.visible && !YomitanOverlay.popupOpen) {
+                    bookReader.close();
+                }
+            }
+            function onActiveChanged() {
+                if (bookReader.visible && !YomitanOverlay.active) {
+                    bookReader.close();
+                }
             }
         }
     }

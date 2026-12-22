@@ -26,6 +26,7 @@ const { app, BrowserWindow, session, screen, ipcMain } = require('electron');
 const net = require('net');
 const path = require('path');
 const fs = require('fs');
+const { createReader } = require('./reader-main.js');
 
 /* Own profile folder next to Memento's config, so Yomitan's dictionaries and
  * settings survive updates and don't mix with any other Electron app. */
@@ -131,13 +132,13 @@ function readHighlightConfig() {
     }
 }
 
-function postHelper(route, obj) {
+function postHelper(route, obj, timeout = 5000) {
     return new Promise((resolve, reject) => {
         const body = Buffer.from(JSON.stringify(obj), 'utf8');
         const req = http.request({
             host: '127.0.0.1', port: highlightConfig.port, path: route, method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Content-Length': body.length },
-            timeout: 5000
+            timeout
         }, res => {
             let data = '';
             res.setEncoding('utf8');
@@ -309,6 +310,15 @@ async function loadYomitan() {
     }
 }
 
+/* Light novel reader. While it is open the overlay itself stays hidden, and
+ * "popup open" tells Memento so (false = closed from inside the reader). */
+const reader = createReader({
+    stateFile: path.join(app.getPath('userData'), 'reader.json'),
+    postHelper: (...args) => highlightConfig && !highlightFailed ? postHelper(...args) : Promise.reject(new Error('off')),
+    writeLog,
+    onClosed: () => send({ type: 'popup', open: false })
+});
+
 /* Back on top of Memento: after a hide/show (card builder, app switch)
  * Windows can leave the overlay behind Memento's window, so the popup is
  * hidden and clicks go to Memento */
@@ -375,10 +385,21 @@ function handleMessage(msg) {
     switch (msg.type) {
     case 'window':
         windowRect = { x: msg.x, y: msg.y, w: msg.w, h: msg.h };
-        wantVisible = !!msg.visible;
+        reader.setWindow(windowRect, !!msg.visible);
+        wantVisible = !!msg.visible && !reader.isOpen();
         applyWindow();
         break;
     case 'text':
+        if (msg.font === 'reader' && Array.isArray(msg.blocks) && msg.blocks[0]) {
+            const was = reader.isOpen();
+            reader.message(msg.blocks[0]);
+            if (reader.isOpen() !== was) {
+                wantVisible = false;
+                applyWindow();
+                send({ type: 'popup', open: reader.isOpen() });
+            }
+            break;
+        }
         if (Array.isArray(msg.blocks) && msg.blocks.length > 0) {
             subtitleText = typeof msg.font === 'string' && msg.font.length > 0 && !msg.font.startsWith('hidden: ');
         }
@@ -553,7 +574,7 @@ function watchAnki() {
             const notes = addedNotes(body);
             if (notes.length > 0) {
                 /* One card from subtitles: hold it for Memento's review */
-                const hold = subtitleText && heldPort > 0 && socket && !socket.destroyed &&
+                const hold = subtitleText && !reader.isOpen() && heldPort > 0 && socket && !socket.destroyed &&
                              body.action === 'addNote' && notes.length === 1;
                 pendingNotes.set(details.id, { time: Date.now(), notes, held: hold });
                 if (hold) {
@@ -598,6 +619,10 @@ function watchAnki() {
             model: note.modelName || '',
             fields: note.fields || {}
         };
+        /* From a book: nothing of the video or manga belongs on the card */
+        if (reader.isOpen()) {
+            return;
+        }
         if (pending.held) {
             message.held = true;
             message.note = note;

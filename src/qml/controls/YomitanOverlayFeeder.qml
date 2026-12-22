@@ -29,9 +29,13 @@ Item {
                       visibility !== Window.Minimized &&
                       visibility !== Window.Hidden &&
                       Utils.modalDialogs === 0 &&
-                      !root.blocked;
+                      (!root.blocked || root.mangaView.bookOpen);
 
         YomitanOverlay.setWindow(origin.x, origin.y, root.player.width, root.player.height, shown);
+        if (root.mangaView.bookOpen) {
+            /* The book reader sends its own messages */
+            return;
+        }
         if (!shown) {
             /* Why it's hidden goes to the overlay log */
             const why = [];
