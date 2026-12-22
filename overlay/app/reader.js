@@ -564,11 +564,18 @@ function wake(ms = 2500) {
     }, ms);
 }
 
-window.addEventListener('mousemove', e => {
-    if (e.clientY < TOP || e.clientY > window.innerHeight - BOTTOM) {
-        wake();
-    }
-});
+/* Yomitan only gets the mouse over the book: the title, chapter names and
+ * book list are Japanese text too, and would open its popup */
+for (const type of ['pointerover', 'pointermove', 'mouseover', 'mousemove']) {
+    window.addEventListener(type, e => {
+        if (type === 'mousemove' && (e.clientY < TOP || e.clientY > window.innerHeight - BOTTOM)) {
+            wake();
+        }
+        if (e.target.closest?.('.bar, .panel, #toast')) {
+            e.stopImmediatePropagation();
+        }
+    }, true);
+}
 
 async function showBooks() {
     loading++;
