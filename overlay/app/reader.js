@@ -268,6 +268,7 @@ async function showSection(index, offset) {
     images.forEach(URL.revokeObjectURL);
     images = urls;
     section = index;
+    closePopup();
     CSS.highlights.clear();
     closeMenu();
     flow.replaceChildren(...body.childNodes);
@@ -379,6 +380,9 @@ function layout(toEnd = false) {
 }
 
 function goTo(p, moved = true) {
+    if (p !== pageNo) {
+        closePopup();
+    }
     pageNo = p;
     const shift = -p * step;
     flow.style.transform = vertical() ? `translateY(${shift}px)` : `translateX(${shift}px)`;
@@ -525,6 +529,18 @@ function openMenu(word) {
     menu.style.top = Math.round(pos.top) + 'px';
 }
 
+/* The page under Yomitan's popup is about to change. Asked again shortly
+ * after, for a lookup that was still on its way. */
+function closePopup() {
+    for (const wait of [0, 250]) {
+        setTimeout(() => {
+            if (popupRect()) {
+                bridge.closePopup();
+            }
+        }, wait);
+    }
+}
+
 function closeMenu() {
     $('menu').style.display = 'none';
 }
@@ -551,6 +567,65 @@ for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'mousemo
         }
     }, true);
 }
+
+/* Done with a word: the popup goes once the mouse has been off the text, the
+ * popup and the way between them for a moment (as over subtitles) */
+const AWAY_MS = 400;
+const AWAY_MARGIN = 30;
+let mouse = null;           /* where the cursor is, also over the popup */
+let glyph = null;           /* the last character the mouse was on */
+let awaySince = 0;
+
+window.addEventListener('mousemove', e => { mouse = { x: e.clientX, y: e.clientY }; }, true);
+
+const near = (rect, margin) => mouse.x >= rect.left - margin && mouse.x <= rect.right + margin &&
+    mouse.y >= rect.top - margin && mouse.y <= rect.bottom + margin;
+
+function glyphUnderMouse() {
+    const at = document.caretPositionFromPoint(mouse.x, mouse.y);
+    const node = at?.offsetNode;
+    if (node?.nodeType !== Node.TEXT_NODE || !page.contains(node)) {
+        return null;
+    }
+    for (const i of [at.offset, at.offset - 1]) {
+        if (i >= 0 && i < node.length && node.data[i].trim()) {
+            range.setStart(node, i);
+            range.setEnd(node, i + 1);
+            const rect = range.getBoundingClientRect();
+            if (near(rect, 2)) {
+                return rect;
+            }
+        }
+    }
+    return null;
+}
+
+setInterval(() => {
+    const popup = popupRect();
+    const menu = $('menu').style.display === 'block' ? $('menu').getBoundingClientRect() : null;
+    const overPopup = mouse && popup && near(popup, 0);
+    const on = mouse && !overPopup ? glyphUnderMouse() : null;
+    glyph = on || glyph;
+    if ((!popup && !menu) || overPopup || on) {
+        awaySince = 0;
+        return;
+    }
+    const rects = [popup, menu, glyph].filter(Boolean);
+    const zone = {
+        left: Math.min(...rects.map(q => q.left)), top: Math.min(...rects.map(q => q.top)),
+        right: Math.max(...rects.map(q => q.right)), bottom: Math.max(...rects.map(q => q.bottom))
+    };
+    if (mouse && near(zone, AWAY_MARGIN)) {
+        awaySince = 0;
+        return;
+    }
+    awaySince ||= Date.now();
+    if (Date.now() - awaySince >= AWAY_MS) {
+        awaySince = 0;
+        closeMenu();
+        closePopup();
+    }
+}, 100);
 
 /* --- Bars, buttons, keys --- */
 
@@ -579,6 +654,7 @@ for (const type of ['pointerover', 'pointermove', 'mouseover', 'mousemove']) {
 
 async function showBooks() {
     loading++;
+    closePopup();
     closeMenu();
     $('chapters').style.display = 'none';
     const list = await bridge.books();
@@ -709,6 +785,8 @@ function key(name) {
 bridge.onMessage(msg => {
     if (msg.type === 'key') {
         key(msg.key);
+    } else if (msg.type === 'cursor') {
+        mouse = msg.at;
     } else if (msg.type === 'corners') {
         document.body.classList.toggle('round', msg.round);
     } else if (msg.type === 'show') {

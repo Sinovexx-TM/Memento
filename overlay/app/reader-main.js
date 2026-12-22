@@ -112,6 +112,18 @@ function createReader({ stateFile, postHelper, writeLog, onClosed }) {
         }
     });
 
+    /* Yomitan's popup only closes on a click: an empty corner of the page */
+    function closePopup() {
+        for (const type of ['mouseDown', 'mouseUp']) {
+            win.webContents.sendInputEvent({ type, x: 1, y: 1, button: 'left', clickCount: 1 });
+        }
+    }
+    ipcMain.on('reader-close-popup', event => {
+        if (fromReader(event)) {
+            closePopup();
+        }
+    });
+
     function create() {
         win = new BrowserWindow({
             width: 1280, height: 720, show: false, frame: false,
@@ -132,6 +144,24 @@ function createReader({ stateFile, postHelper, writeLog, onClosed }) {
         win.on('closed', () => { win = null; loaded = false; });
         win.loadFile(path.join(__dirname, 'reader.html'));
     }
+
+    /* The page gets no mouse events over Yomitan's popup (a frame), so it is
+     * told where the cursor is: {x, y} on the page, or null outside it */
+    let lastCursor = '';
+    setInterval(() => {
+        if (!win || !loaded || !win.isVisible()) {
+            return;
+        }
+        const p = screen.getCursorScreenPoint();
+        const b = win.getBounds();
+        const x = p.x - b.x, y = p.y - b.y;
+        const at = x >= 0 && y >= 0 && x < b.width && y < b.height ? { x, y } : null;
+        const key = at ? `${x},${y}` : 'out';
+        if (key !== lastCursor) {
+            lastCursor = key;
+            win.webContents.send('reader', { type: 'cursor', at });
+        }
+    }, 50);
 
     function apply() {
         if (!win) {
@@ -156,12 +186,6 @@ function createReader({ stateFile, postHelper, writeLog, onClosed }) {
     }
 
     return {
-        /* Yomitan's popup only closes on a click: an empty corner of the page */
-        closePopup() {
-            for (const type of ['mouseDown', 'mouseUp']) {
-                win.webContents.sendInputEvent({ type, x: 1, y: 1, button: 'left', clickCount: 1 });
-            }
-        },
         isOpen: () => wanted,
         setWindow(r, show) {
             rect = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) };
@@ -185,7 +209,7 @@ function createReader({ stateFile, postHelper, writeLog, onClosed }) {
             }
             if (wanted && win && loaded && msg.n > lastKey) {
                 lastKey = msg.n;
-                this.closePopup();
+                closePopup();
                 win.webContents.send('reader', { type: 'key', key: String(msg.key || '') });
             }
         }
