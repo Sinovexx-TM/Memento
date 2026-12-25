@@ -82,6 +82,21 @@ QString isoUtc(qint64 ms)
 {
     return QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::UTC).toString(Qt::ISODate);
 }
+
+/* The session's line in manga_sessions.csv, without the line ending */
+QByteArray sessionRow(const QVariantMap &session)
+{
+    const QStringList row{
+        isoUtc(static_cast<qint64>(session.value("start").toDouble())),
+        isoUtc(static_cast<qint64>(session.value("end").toDouble())),
+        csvField(session.value("series").toString()),
+        csvField(session.value("volume").toString()),
+        QString::number(session.value("pages").toInt()),
+        QString::number(session.value("chars").toInt()),
+        QString::number(session.value("seconds").toInt()),
+    };
+    return row.join(',').toUtf8();
+}
 }
 
 MangaLibrary::MangaLibrary(QObject *parent) : QObject(parent) {}
@@ -295,17 +310,54 @@ bool MangaLibrary::finishSession(const QVariantMap &session)
     {
         file.write("start_utc,end_utc,series,volume,pages,chars,active_seconds\n");
     }
-    const QStringList row{
-        isoUtc(start),
-        isoUtc(end),
-        csvField(session.value("series").toString()),
-        csvField(session.value("volume").toString()),
-        QString::number(session.value("pages").toInt()),
-        QString::number(session.value("chars").toInt()),
-        QString::number(seconds),
-    };
-    file.write((row.join(',') + '\n').toUtf8());
+    file.write(sessionRow(session) + '\n');
     return true;
+}
+
+bool MangaLibrary::discardSession(const QVariantMap &session)
+{
+    const QString path = configFile("manga_sessions.csv");
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        return false;
+    }
+    const QByteArray data = file.readAll();
+    file.close();
+
+    /* The newest line that is exactly this session's; every other byte of
+     * the file stays as it is */
+    const QByteArray row = sessionRow(session);
+    qsizetype found = -1;
+    qsizetype foundEnd = -1;
+    for (qsizetype begin = 0; begin < data.size();)
+    {
+        const qsizetype newline = data.indexOf('\n', begin);
+        const qsizetype next = newline < 0 ? data.size() : newline + 1;
+        QByteArray line = data.mid(begin, next - begin);
+        while (line.endsWith('\n') || line.endsWith('\r'))
+        {
+            line.chop(1);
+        }
+        if (line == row)
+        {
+            found = begin;
+            foundEnd = next;
+        }
+        begin = next;
+    }
+    if (found < 0)
+    {
+        return false;
+    }
+
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly))
+    {
+        return false;
+    }
+    out.write(data.left(found) + data.mid(foundEnd));
+    return out.commit();
 }
 
 void MangaLibrary::runMokuro(const QStringList &paths)

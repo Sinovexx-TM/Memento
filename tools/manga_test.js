@@ -1,7 +1,7 @@
 // deno run --allow-read tools/manga_test.js
 const src = Deno.readTextFileSync(new URL("../src/qml/util/Manga.js", import.meta.url))
     .replace(".pragma library", "");
-const M = new Function(src + "; return { countChars, pageChars, hitTest, charRect, seriesTitle, volumeLabel, groupSeries, describe, addActive, formatMinutes, dwellNeededMs, rate, cardPage };")();
+const M = new Function(src + "; return { countChars, pageChars, hitTest, charRect, seriesTitle, volumeLabel, groupSeries, describe, addActive, formatMinutes, dwellNeededMs, rate, cardPage, withoutSession };")();
 
 let fails = 0;
 function eq(a, b, what) {
@@ -60,5 +60,11 @@ eq(M.cardPage(pg, [1, 2], { Expression: "あっ" }), 1, "card from the first pag
 eq(M.cardPage(pg, [3, 4], { Expression: "大気圏にいます" }), 2, "page already turned");
 eq(M.cardPage(pg, [1, 2], { Expression: "ない文" }), -1, "not on any page");
 eq(M.cardPage(pg, [0], {}), -1, "no fields");
+
+const entry = { page: 9, read: [1, 2], chars: 900, seconds: 700, rateChars: 900, rateSeconds: 600, done: false };
+eq(M.withoutSession(entry, { chars: 250, seconds: 90 }),
+   { page: 9, read: [1, 2], chars: 900, seconds: 700, rateChars: 650, rateSeconds: 510, done: false }, "skip: speed only");
+eq(entry.rateChars, 900, "skip: entry given isn't changed");
+eq(M.withoutSession({ page: 1 }, { chars: 5, seconds: 60 }), { page: 1, rateChars: 0, rateSeconds: 0 }, "skip: never below 0");
 
 console.log(fails ? `${fails} failed` : "all passed");

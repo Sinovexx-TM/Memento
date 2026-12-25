@@ -84,6 +84,13 @@ public:
     Q_INVOKABLE bool finishSession(const QVariantMap &session);
 
     /**
+     * @brief Takes a finished session back out of manga_sessions.csv (Skip in
+     * the log prompt): only the newest row that matches it exactly. False,
+     * with nothing changed, when there is none.
+     */
+    Q_INVOKABLE bool discardSession(const QVariantMap &session);
+
+    /**
      * @brief Runs mokuro on the volumes (queued, one at a time).
      */
     Q_INVOKABLE void runMokuro(const QStringList &paths);

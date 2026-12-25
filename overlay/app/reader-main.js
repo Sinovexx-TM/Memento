@@ -272,8 +272,18 @@ function createReader({ stateFile, postHelper, writeLog, onClosed, toMemento }) 
             visible = show;
             apply();
         },
-        /* {open, root, key, n}: sent again on every key, n counts them */
+        /* {open, root, key, n}: sent again on every key, n counts them.
+         * {unrate: {path, chars, seconds}, n}: a session was skipped; the
+         * page (kept while the reader is closed) holds the books' numbers */
         message(msg) {
+            if (msg.unrate) {
+                lastKey = Math.max(lastKey, Number(msg.n) || 0);
+                writeLog('Reader: session skipped');
+                if (win && loaded) {
+                    win.webContents.send('reader', { type: 'unrate', session: msg.unrate });
+                }
+                return;
+            }
             if (!!msg.open !== wanted) {
                 wanted = !!msg.open;
                 root = String(msg.root || '');

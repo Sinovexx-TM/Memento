@@ -82,6 +82,21 @@ Rectangle {
     }
     color: Theme.bg
 
+    Connections {
+        target: root.player.mangaToggl
+        function onSkipped(session) {
+            if (!session.rated) {
+                return;
+            }
+            if (session.book) {
+                bookReader.unrate(session);
+            } else {
+                reader.unrate(session);
+                root.history = MangaLibrary.history();
+            }
+        }
+    }
+
     function open() {
         root.refresh();
         root.visible = true;
@@ -1410,6 +1425,12 @@ Rectangle {
 
         function send(key) {
             YomitanOverlay.setText([{ open: true, root: MangaLibrary.root, key: key, n: ++count }], "reader");
+        }
+
+        /* Skipped session: the overlay keeps the books' reading speed */
+        function unrate(session) {
+            YomitanOverlay.setText([{ unrate: { path: session.path, chars: session.chars, seconds: session.seconds },
+                                      n: ++count }], "reader");
         }
 
         function open() {

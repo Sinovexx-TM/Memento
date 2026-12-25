@@ -201,6 +201,15 @@ function cardPage(pages, shown, fields) {
     return -1;
 }
 
+/* A volume's saved entry without a skipped session in its reading speed;
+ * page and progress stay */
+function withoutSession(entry, session) {
+    const out = Object.assign({}, entry);
+    out.rateChars = Math.max(0, (out.rateChars ?? 0) - session.chars);
+    out.rateSeconds = Math.max(0, (out.rateSeconds ?? 0) - session.seconds);
+    return out;
+}
+
 /* Toggl description: {show} and {volume} filled in */
 function describe(template, show, volume) {
     let text = String(template || "{show} {volume}");

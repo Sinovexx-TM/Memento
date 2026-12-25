@@ -185,7 +185,23 @@ Rectangle {
         root.entry.rateChars = (root.entry.rateChars ?? 0) + out.chars;
         root.entry.rateSeconds = (root.entry.rateSeconds ?? 0) + out.seconds;
         MangaLibrary.saveProgress(root.volume.path, root.entry);
+        out.path = s.path;
+        out.rated = true;
         return out;
+    }
+
+    /* Skipped in the log prompt: off the volume's reading speed again. The
+     * open volume's entry is kept here and saved over the file's. */
+    function unrate(session) {
+        if (root.visible && root.volume && root.volume.path === session.path) {
+            root.entry = Manga.withoutSession(root.entry, session);
+            MangaLibrary.saveProgress(session.path, root.entry);
+            return;
+        }
+        const entry = MangaLibrary.history()[session.path];
+        if (entry) {
+            MangaLibrary.saveProgress(session.path, Manga.withoutSession(entry, session));
+        }
     }
 
     function saveOpenSession() {

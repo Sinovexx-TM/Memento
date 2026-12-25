@@ -859,8 +859,27 @@ function endSession() {
         p.rateChars = (p.rateChars ?? 0) + info.chars;
         p.rateSeconds = (p.rateSeconds ?? 0) + info.seconds;
         bridge.save(state);
+        info.rated = true;
+        info.book = true;
     }
     bridge.session('finished', info);
+}
+
+/* Skipped in Memento's log prompt: off the book's reading speed again, its
+ * place and progress stay */
+function unrate(skipped) {
+    const p = state.books[skipped.path];
+    if (!p) {
+        return;
+    }
+    p.rateChars = Math.max(0, (p.rateChars ?? 0) - skipped.chars);
+    p.rateSeconds = Math.max(0, (p.rateSeconds ?? 0) - skipped.seconds);
+    bridge.save(state);
+    if (book) {
+        showStats();
+    } else {
+        showBooks();
+    }
 }
 
 function activity() {
@@ -1133,6 +1152,8 @@ bridge.onMessage(msg => {
         lastTick = Date.now();
     } else if (msg.type === 'corners') {
         document.body.classList.toggle('round', msg.round);
+    } else if (msg.type === 'unrate') {
+        unrate(msg.session);
     } else if (msg.type === 'show') {
         showBooks();
     }

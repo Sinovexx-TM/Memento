@@ -17,6 +17,11 @@ Dialog {
     property bool sent: false
     property var waiting: []
 
+    /* Skip: the session never happened. It's already out of the log;
+     * session.rated = it was also added to a reading speed (path = whose,
+     * book = a light novel's), which has to come off again */
+    signal skipped(var session)
+
     readonly property string template: String(WatchHistory.option("manga-toggl-description", "{show} {volume}"))
     readonly property string project: String(WatchHistory.option("manga-toggl-project", ""))
 
@@ -190,6 +195,11 @@ Dialog {
                 text: root.sent ? qsTr("Later") : qsTr("Skip")
                 enabled: !TogglClient.busy
                 onClicked: {
+                    /* Later (Log was pressed) keeps the session */
+                    if (!root.sent) {
+                        MangaLibrary.discardSession(root.session);
+                        root.skipped(root.session);
+                    }
                     root.close();
                     root.next();
                 }
