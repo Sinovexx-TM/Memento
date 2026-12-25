@@ -166,6 +166,41 @@ function formatMinutes(seconds) {
     return Math.floor(m / 60) + " h " + (m % 60) + " min";
 }
 
+/* The page a new card came from: of the shown pages, the one with the bubble
+ * holding the longest of the card's field texts (its sentence), then the
+ * pages around them (turned on already). -1 = none has it. */
+function cardPage(pages, shown, fields) {
+    const flat = t => String(t || "").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ")
+                                     .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+                                     .replace(/&quot;/g, "\"").replace(/&amp;/g, "&")
+                                     .replace(/\s+/g, "");
+    const texts = [];
+    for (const name in fields || {}) {
+        const text = flat(fields[name]);
+        if (text.length > 0) {
+            texts.push(text);
+        }
+    }
+    texts.sort((a, b) => b.length - a.length);
+    const order = shown.slice();
+    for (const p of shown) {
+        for (const near of [p - 1, p + 1, p - 2, p + 2]) {
+            if (near >= 0 && near < pages.length && order.indexOf(near) < 0) {
+                order.push(near);
+            }
+        }
+    }
+    const bubbles = order.map(p => ((pages[p] || {}).blocks || []).map(b => flat((b.lines || []).join(""))));
+    for (const text of texts) {
+        for (let i = 0; i < order.length; ++i) {
+            if (bubbles[i].some(b => b.indexOf(text) >= 0)) {
+                return order[i];
+            }
+        }
+    }
+    return -1;
+}
+
 /* Toggl description: {show} and {volume} filled in */
 function describe(template, show, volume) {
     let text = String(template || "{show} {volume}");

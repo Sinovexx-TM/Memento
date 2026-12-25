@@ -376,6 +376,10 @@ MpvPlayer {
     function fillYomitanNote(info) {
         const reading = mangaView.visible && (mangaView.reader.visible || mangaView.bookOpen);
         const time = info.time ?? 0;
+        if (mangaView.visible && mangaView.reader.visible)
+        {
+            mangaView.reader.useCardPage(info.fields ?? {});
+        }
         if (!reading && MementoSettings.searchCardBuilder)
         {
             overlayCardBuilder.noteTime = time;

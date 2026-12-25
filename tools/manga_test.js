@@ -1,7 +1,7 @@
 // deno run --allow-read tools/manga_test.js
 const src = Deno.readTextFileSync(new URL("../src/qml/util/Manga.js", import.meta.url))
     .replace(".pragma library", "");
-const M = new Function(src + "; return { countChars, pageChars, hitTest, charRect, seriesTitle, volumeLabel, groupSeries, describe, addActive, formatMinutes, dwellNeededMs, rate };")();
+const M = new Function(src + "; return { countChars, pageChars, hitTest, charRect, seriesTitle, volumeLabel, groupSeries, describe, addActive, formatMinutes, dwellNeededMs, rate, cardPage };")();
 
 let fails = 0;
 function eq(a, b, what) {
@@ -52,5 +52,13 @@ const g = M.groupSeries([
     { seriesPath: "a", series: "A_ vol 01-02", cover: "c2" },
     { seriesPath: "b", series: "B", cover: "c3" }]);
 eq(g.map(s => [s.title, s.volumes.length, s.cover]), [["A", 2, "c1"], ["B", 1, "c3"]], "group");
+
+const pg = [["前"], ["きゅっ", "あっ"], ["悟空さんたちは", "大気圏にいます"], ["あっ"], ["次の頁"]]
+    .map(l => ({ blocks: [{ lines: l }] }));
+eq(M.cardPage(pg, [1, 2], { Word: "大気圏", Expression: "悟空さんたちは<strong>大気圏</strong>にいます" }), 2, "card from the second page");
+eq(M.cardPage(pg, [1, 2], { Expression: "あっ" }), 1, "card from the first page");
+eq(M.cardPage(pg, [3, 4], { Expression: "大気圏にいます" }), 2, "page already turned");
+eq(M.cardPage(pg, [1, 2], { Expression: "ない文" }), -1, "not on any page");
+eq(M.cardPage(pg, [0], {}), -1, "no fields");
 
 console.log(fails ? `${fails} failed` : "all passed");

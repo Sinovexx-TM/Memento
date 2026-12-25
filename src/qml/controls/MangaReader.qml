@@ -307,9 +307,21 @@ Rectangle {
             root.tick += 1;
         }
         definitionPopup.clearResults();
-        if (root.shownPages.length > 0) {
+        /* A card still being filled keeps the page it was mined from */
+        if (root.shownPages.length > 0 && root.player.fillsRunning === 0) {
             AnkiClient.setMangaPage(root.pages[root.shownPages[0]].file, [root.tagName()]);
         }
+    }
+
+    /* Yomitan added a card: its picture is the page with its sentence, not
+     * simply the first of the two shown */
+    function useCardPage(fields) {
+        const found = Manga.cardPage(root.pages, root.shownPages, fields);
+        const index = found >= 0 ? found : root.shownPages[0];
+        if (root.pages[index]) {
+            AnkiClient.setMangaPage(root.pages[index].file, [root.tagName()]);
+        }
+        return index;
     }
 
     function go(index) {
