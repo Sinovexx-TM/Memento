@@ -44,6 +44,10 @@ Dialog {
         root.open();
     }
 
+    /* Only once it has really closed: asked while still closing, the next
+     * session went back into the queue and its prompt never came */
+    onClosed: root.next()
+
     function next() {
         if (root.waiting.length > 0) {
             const s = root.waiting.shift();
@@ -75,7 +79,6 @@ Dialog {
         function onFinished(success, error) {
             if (success) {
                 root.close();
-                root.next();
             } else {
                 root.error = error;
             }
@@ -201,7 +204,6 @@ Dialog {
                         root.skipped(root.session);
                     }
                     root.close();
-                    root.next();
                 }
             }
         }
